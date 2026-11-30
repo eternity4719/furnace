@@ -67,7 +67,8 @@ body {
 }
 a { color: var(--heat-3); text-decoration: none; }
 a:hover { color: var(--heat-4); }
-img { max-width: 100%; display: block; }
+/* 标签上写了宽高是为了加载时占好位;缩小时高度必须跟着按比例算,不然图被拉长 */
+img { max-width: 100%; height: auto; display: block; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 
