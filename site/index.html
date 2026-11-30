@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>炉大师：免费开源的电脑配置查看与跑分工具，无广告、不联网</title>
+<meta name="description" content="炉大师是一个免费开源的 Windows 电脑配置查看和跑分工具。一个 exe 双击就用，不用安装；一屏看全处理器、主板、内存、显卡、硬盘、显示器配置，处理器、内存、硬盘、显卡四项跑分。没有广告，不联网，不装驱动。">
+<meta name="keywords" content="炉大师,电脑配置查看,查看电脑配置,电脑跑分,跑分软件,硬件检测,硬盘测速,内存测速,显卡跑分,CPU跑分,免安装,开源,无广告">
+<link rel="canonical" href="https://eternity4719.github.io/furnace/">
+<meta name="theme-color" content="#0f0d0c">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="炉大师">
+<meta property="og:title" content="炉大师：一个 exe 看配置、跑分，无广告、不联网">
+<meta property="og:description" content="免费开源的 Windows 电脑配置查看与跑分工具。不用安装，双击就用。">
+<meta property="og:url" content="https://eternity4719.github.io/furnace/">
+<meta property="og:image" content="https://eternity4719.github.io/furnace/img/share.png">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "炉大师",
+  "alternateName": "furnace",
+  "description": "免费开源的 Windows 电脑配置查看与跑分工具，无广告、不联网、免安装。",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "url": "https://eternity4719.github.io/furnace/",
+  "downloadUrl": "https://github.com/eternity4719/furnace/releases/latest",
+  "image": "https://eternity4719.github.io/furnace/img/overview.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
+}
+</script>
+
+<style>
+:root {
+  --ember: #ff6a1a;
+  --ember-deep: #c2410c;
+  --heat-3: #ffaa40;
+  --heat-4: #ffe7be;
+  --bg: #0f0d0c;
+  --card: #1c1715;
+  --card-2: #262019;
+  --line: #3a302b;
+  --ink: #f5efe9;
+  --sub: #c9bfb8;
+  --hint: #a39890;
+  --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --num: "Bahnschrift", "Segoe UI", "DIN Alternate", sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--heat-3); text-decoration: none; }
+a:hover { color: var(--heat-4); }
+img { max-width: 100%; display: block; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+
+/* 顶栏 */
+header.bar {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(15, 13, 12, 0.85);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+header.bar .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; font-size: 18px; }
+.brand img { width: 30px; height: 30px; }
+header nav { display: flex; gap: 22px; margin-left: auto; font-size: 15px; }
+header nav a { color: var(--sub); }
+header nav a:hover { color: var(--ink); }
+
+/* 首屏:炉口的热光从下往上 */
+.hero {
+  position: relative;
+  padding: 88px 0 64px;
+  text-align: center;
+  overflow: hidden;
+}
+.hero::before {
+  content: "";
+  position: absolute; left: 50%; top: 58%;
+  width: 1100px; height: 700px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(255, 106, 26, 0.22), rgba(194, 65, 12, 0.08) 55%, transparent);
+  pointer-events: none;
+}
+.hero > .wrap { position: relative; }
+.hero .logo { width: 96px; height: 96px; margin: 0 auto 22px; filter: drop-shadow(0 10px 30px rgba(255, 106, 26, 0.35)); }
+.hero h1 { margin: 0; font-size: clamp(40px, 7vw, 64px); line-height: 1.15; letter-spacing: 2px; }
+.hero .tags { margin: 14px 0 0; color: var(--heat-3); font-weight: 600; letter-spacing: 4px; }
+.hero .lead { max-width: 640px; margin: 18px auto 0; color: var(--sub); font-size: 18px; }
+.cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 34px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 13px 26px; border-radius: 8px;
+  font-size: 17px; font-weight: 600;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  transition: transform .15s, background .15s, border-color .15s;
+}
+.btn:hover { transform: translateY(-1px); color: var(--ink); border-color: var(--sub); }
+.btn.primary {
+  border: 0; color: #1a0c05;
+  background: linear-gradient(180deg, #ff8a3d, var(--ember));
+  box-shadow: 0 10px 30px -8px rgba(255, 106, 26, 0.6);
+}
+.btn.primary:hover { color: #1a0c05; background: linear-gradient(180deg, #ffa15f, #ff7a2e); }
+.btn svg { width: 20px; height: 20px; }
+.meta { margin-top: 14px; color: var(--hint); font-size: 14px; }
+.shot {
+  position: relative;
+  margin: 56px auto 0; max-width: 980px;
+  border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 106, 26, 0.08);
+}
+
+/* 三条承诺 */
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.fact { background: var(--card); padding: 26px 24px; }
+.fact b { display: block; font-size: 30px; color: var(--ember); line-height: 1.2; }
+.fact span { color: var(--sub); font-size: 15px; }
+
+section { padding: 72px 0 0; }
+section h2 { margin: 0 0 8px; font-size: 30px; }
+section .intro { margin: 0 0 30px; color: var(--sub); max-width: 760px; }
+
+/* 功能左右分栏 */
+.split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 40px; align-items: center; }
+.split.rev { grid-template-columns: 1.25fr 1fr; }
+.split.rev .text { order: 2; }
+.split .pic { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.split h3 { margin: 0 0 10px; font-size: 22px; }
+.split ul { margin: 0; padding-left: 1.2em; color: var(--sub); }
+.split li { margin: 6px 0; }
+.split li::marker { color: var(--ember); }
+.split + .split { margin-top: 56px; }
+.aside { color: var(--hint); font-size: 15px; }
+.note { margin-top: 40px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--ember); border-radius: 8px; padding: 18px 22px; }
+.note b { display: block; margin-bottom: 4px; font-size: 18px; }
+.note span { color: var(--sub); }
+.faq h2 { margin-bottom: 24px; }
+
+/* 跑分项 */
+.bench { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.bench div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+.bench h3 { margin: 0 0 6px; font-size: 18px; }
+.bench p { margin: 0; color: var(--sub); font-size: 15px; }
+.bench .unit { display: block; margin-top: 12px; color: var(--heat-3); font-family: var(--num); }
+
+/* 不做的事 */
+.nots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.nots div { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--ember); border-radius: 8px; padding: 16px 20px; }
+.nots b { display: block; margin-bottom: 2px; }
+.nots span { color: var(--sub); font-size: 15px; }
+
+/* 常见问题 */
+.faq details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+.faq summary { cursor: pointer; padding: 15px 20px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--ember); font-size: 20px; line-height: 1; }
+.faq details[open] summary::after { content: "−"; }
+.faq details p { margin: 0; padding: 0 20px 16px; color: var(--sub); }
+code { font-family: Consolas, "Cascadia Mono", monospace; background: var(--card-2); padding: 1px 6px; border-radius: 4px; font-size: 0.92em; }
+
+/* 结尾下载 */
+.final { margin-top: 80px; padding: 56px 20px; text-align: center; border-top: 1px solid var(--line);
+  background: radial-gradient(600px 260px at 50% 100%, rgba(255, 106, 26, 0.16), transparent); }
+.final h2 { margin: 0 0 10px; font-size: 30px; }
+.final p { margin: 0 0 26px; color: var(--sub); }
+footer { padding: 26px 0 40px; color: var(--hint); font-size: 14px; text-align: center; }
+footer a { color: var(--sub); }
+
+@media (max-width: 820px) {
+  header nav { display: none; }
+  .hero { padding-top: 56px; }
+  .facts, .bench, .nots { grid-template-columns: 1fr; }
+  .bench { grid-template-columns: repeat(2, 1fr); }
+  .split, .split.rev { grid-template-columns: 1fr; gap: 20px; }
+  .split.rev .text { order: 0; }
+}
+@media (max-width: 480px) {
+  .bench { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="favicon.svg" alt="">炉大师</a>
+    <nav>
+      <a href="#config">看配置</a>
+      <a href="#bench">跑分</a>
+      <a href="#faq">常见问题</a>
+      <a href="https://github.com/eternity4719/furnace">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <img class="logo" src="favicon.svg" alt="炉大师图标">
+      <h1>炉大师</h1>
+      <p class="tags">开源 · 无广告 · 不联网</p>
+      <p class="lead">一个 exe，双击就能看全电脑配置、给处理器内存硬盘显卡跑分。不用安装，没有弹窗，不装驱动，不想用了直接删。</p>
+      <div class="cta">
+        <a class="btn primary js-download" href="https://github.com/eternity4719/furnace/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>
+          免费下载
+        </a>
+        <a class="btn" href="https://github.com/eternity4719/furnace">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          查看源码
+        </a>
+      </div>
+      <p class="meta"><span class="js-version">最新版</span> · Windows 10 / 11 64 位 · 约 13 MB · MIT 开源</p>
+      <div class="shot">
+        <img src="img/overview.png" width="1102" height="752" alt="炉大师配置总览界面：一屏显示处理器、主板、内存、显卡、硬盘、显示器、网卡、声卡和系统">
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="facts">
+      <div class="fact"><b>0 行</b><span>联网代码：没有统计、遥测、自动更新和广告</span></div>
+      <div class="fact"><b>1 个 exe</b><span>不用安装，放 U 盘里随身带也行</span></div>
+      <div class="fact"><b class="num">0.1 秒</b><span>读完全部硬件配置</span></div>
+    </div>
+
+    <section id="config">
+      <h2>看配置</h2>
+      <p class="intro">打开就是一整张配置单，不用在 CPU-Z、GPU-Z、AIDA64 之间来回切。读不到的写"未知"，不瞎编。</p>
+      <div class="split">
+        <div class="text">
+          <h3>一屏看全，一键复制</h3>
+          <ul>
+            <li>处理器、主板、内存、显卡、硬盘、显示器、网卡、声卡、系统、电池</li>
+            <li>每条内存的型号、标称速率和<b>实际运行速率</b>，XMP / EXPO 开没开一眼就知道</li>
+            <li>显存按 DXGI 读，超过 4 GB 也准；硬盘区分 NVMe / SATA / USB，带健康状态和盘符</li>
+            <li>显示器型号从 EDID 解析，带分辨率、刷新率、尺寸</li>
+            <li>一键复制成文字，发群里、挂闲鱼都方便；<b>不采集任何序列号</b></li>
+          </ul>
+        </div>
+        <div class="pic"><img src="img/detail.png" width="1102" height="752" loading="lazy" alt="炉大师配置详情页：处理器缓存、指令集，内存每条的实际运行速率"></div>
+      </div>
+      <div class="note">
+        <b>显卡驱动，点一下就到官网</b>
+        <span>NVIDIA、AMD、Intel 显卡那一行有个按钮，直接打开厂商官网的驱动下载页，不用自己去搜。装不装、装哪个你自己定。</span>
+      </div>
+    </section>
+
+    <section id="bench">
+      <h2>跑分</h2>
+      <p class="intro">四大项全部跑完三分钟左右。每项先预热，再跑三轮取中位数。只给实测值，<b>故意不算总分</b>：次/秒、GB/s、IOPS、FPS 加不到一起，硬凑一个总分，权重怎么定都是拍脑袋。</p>
+      <div class="bench">
+        <div><h3>处理器</h3><p>整数、浮点运算，单核和多核分开测</p><span class="unit">次/秒</span></div>
+        <div><h3>内存</h3><p>读取、写入、拷贝带宽和访问延迟</p><span class="unit">GB/s · ns</span></div>
+        <div><h3>硬盘</h3><p>顺序读写、4K 随机读写，绕过系统缓存测</p><span class="unit">MB/s · IOPS</span></div>
+        <div><h3>显卡</h3><p>FP32 通用计算和 1080p 3D 渲染，DirectX 12</p><span class="unit">GFLOPS · FPS</span></div>
+      </div>
+      <div class="split" style="margin-top:40px">
+        <div class="text">
+          <h3>每一项都是实测值</h3>
+          <ul>
+            <li>每个子项标明越高越好还是越低越好，三轮原始数据都留着</li>
+            <li>硬盘测试文件无论怎么结束都会删掉，进程被强行结束也不留垃圾</li>
+            <li>随时可以取消，一秒内停下</li>
+          </ul>
+          <p class="aside">每一项具体怎么测，写在 <a href="https://github.com/eternity4719/furnace/blob/main/docs/benchmarks.md">测试方法说明</a> 里。</p>
+        </div>
+        <div class="pic"><img src="img/result.png" width="1102" height="752" loading="lazy" alt="炉大师跑分结果页：处理器单核多核、内存带宽延迟、硬盘读写、显卡渲染帧数"></div>
+      </div>
+      <div class="split rev">
+        <div class="text">
+          <h3>存成图，发群里直接看</h3>
+          <ul>
+            <li>跑完一键保存分享图，也能导出 JSON</li>
+            <li>历史记录存在本机，任选两次逐项对比，涨了多少、跌了多少一目了然</li>
+          </ul>
+        </div>
+        <div class="pic"><img src="img/share.png" width="1200" height="675" loading="lazy" alt="炉大师跑分分享图：处理器、内存、硬盘、显卡四项实测值"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>不做的事</h2>
+      <p class="intro">这些功能要么需要内核驱动、会被杀毒软件报毒，要么本身就是推广入口。炉大师一样都不做。</p>
+      <div class="nots">
+        <div><b>不弹广告、不捆绑</b><span>没有资讯弹窗，没有"推荐安装"，没有开机自启</span></div>
+        <div><b>不自动装驱动</b><span>只帮你打开厂商官网，下载安装你自己来</span></div>
+        <div><b>不做清理和优化</b><span>没有垃圾清理、开机加速、内存释放</span></div>
+        <div><b>不联网、不上传</b><span>没有云端排行，跑分记录只存在你自己的电脑上</span></div>
+      </div>
+    </section>
+
+    <section id="faq" class="faq">
+      <h2>常见问题</h2>
+      <details>
+        <summary>怎么查看自己电脑的配置？</summary>
+        <p>下载炉大师，双击打开，首页就是完整的配置单：处理器型号和核心数、主板型号、内存容量和频率、显卡型号和显存、硬盘型号和容量、显示器、系统版本都在一屏里。点"复制全部"就能把整张配置单复制成文字。</p>
+      </details>
+      <details>
+        <summary>内存的实际运行频率在哪看？</summary>
+        <p>配置单的内存一行会列出每条内存的标称速率和实际运行速率。两者对不上，通常是主板 BIOS 里没开 XMP 或 EXPO。</p>
+      </details>
+      <details>
+        <summary>为什么没有总分？</summary>
+        <p>处理器是"次/秒"，内存是 GB/s，硬盘是 IOPS，显卡是 FPS。折算成分数再按比例加起来，比例怎么定都是拍脑袋：玩游戏的觉得显卡该占一半，剪视频的觉得处理器要紧。所以炉大师只给实测值，和别的电脑比、和自己上次比，都逐项看。</p>
+      </details>
+      <details>
+        <summary>跑分会不会把电脑跑坏、在硬盘里留垃圾？</summary>
+        <p>跑分只是让硬件满负荷工作几分钟，和玩一会儿大型游戏差不多。硬盘测试用的临时文件设置了"关闭即删除"，正常跑完、中途取消、程序被强行结束，文件都会被系统删掉。</p>
+      </details>
+      <details>
+        <summary>打开时提示"Windows 已保护你的电脑"怎么办？</summary>
+        <p>炉大师没有购买代码签名证书，第一次运行时 SmartScreen 会拦一下，点"更多信息 → 仍要运行"即可。不放心可以先用 <code>Get-FileHash 文件名 -Algorithm SHA256</code> 算一下校验值，和发布页里 SHA256SUMS.txt 写的对一下。</p>
+      </details>
+      <details>
+        <summary>支持哪些系统？要装什么运行库吗？</summary>
+        <p>支持 Windows 10 和 Windows 11 的 64 位版本，不需要管理员权限。界面用系统自带的 Microsoft Edge WebView2 显示，Windows 11 自带，绝大多数 Windows 10 也已经随 Edge 装好；真没有的话，程序会弹窗告诉你去微软官网下载。</p>
+      </details>
+      <details>
+        <summary>真的不联网吗？怎么确认？</summary>
+        <p>程序里没有任何联网代码，代码全部公开在 GitHub 上。和网络沾边的只有几个链接：关于页的项目主页、显卡驱动下载页、缺 WebView2 时的微软下载页，都是你点了才用浏览器打开。也可以在防火墙里禁止它联网，功能完全不受影响。</p>
+      </details>
+      <details>
+        <summary>跑分记录存在哪？能放 U 盘里用吗？</summary>
+        <p>默认存在 <code>%APPDATA%\furnace\</code>。想放 U 盘随身带，在 exe 旁边新建一个叫 <code>furnace-data</code> 的文件夹，记录就改存到那里。</p>
+      </details>
+    </section>
+  </div>
+
+  <div class="final">
+    <h2>下载炉大师</h2>
+    <p>一个文件，不用安装，双击就用。</p>
+    <a class="btn primary js-download" href="https://github.com/eternity4719/furnace/releases/latest">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>
+      免费下载
+    </a>
+    <p class="meta" style="margin:14px 0 0"><a href="https://github.com/eternity4719/furnace/releases">所有版本和更新说明</a></p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    炉大师 · <a href="https://github.com/eternity4719/furnace/blob/main/LICENSE">MIT 许可证</a> · <a href="https://github.com/eternity4719/furnace">GitHub</a> · <a href="https://github.com/eternity4719/furnace/issues">反馈问题</a>
+  </div>
+</footer>
+
+<script>
+// 下载按钮直接指向最新版的 exe;接口不通(限流、断网)就留着默认的发布页链接
+fetch("https://api.github.com/repos/eternity4719/furnace/releases/latest")
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (rel) {
+    if (!rel) return;
+    var exe = (rel.assets || []).filter(function (a) { return /\.exe$/i.test(a.name); })[0];
+    if (exe) {
+      document.querySelectorAll(".js-download").forEach(function (a) { a.href = exe.browser_download_url; });
+    }
+    if (rel.tag_name) {
+      document.querySelectorAll(".js-version").forEach(function (s) { s.textContent = rel.tag_name; });
+    }
+  })
+  .catch(function () {});
+</script>
+</body>
+</html>

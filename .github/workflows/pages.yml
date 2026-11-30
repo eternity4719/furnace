@@ -1,0 +1,58 @@
+# 官网:site/ 里的静态页加上 docs/screenshots 的截图,部署到 GitHub Pages
+# (仓库 Settings → Pages → Source 要选 GitHub Actions)。地址 https://eternity4719.github.io/furnace/
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/screenshots/**
+      - app/src-tauri/icons/icon.svg
+      - app/src-tauri/icons/128x128@2x.png
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 连推几次只部署最后一次,正在部署的不打断
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: 拼站点
+        run: |
+          mkdir -p _site/img
+          cp -r site/. _site/
+          cp docs/screenshots/*.png _site/img/
+          cp app/src-tauri/icons/icon.svg _site/favicon.svg
+          cp app/src-tauri/icons/128x128@2x.png _site/apple-touch-icon.png
+          ls -R _site
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

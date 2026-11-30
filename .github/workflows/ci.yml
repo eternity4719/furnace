@@ -2,9 +2,16 @@
 name: CI
 
 on:
+  # 只改官网(site/、pages.yml)不跑;同一次推送里还改了别的照常跑
   push:
     branches: [main]
+    paths-ignore:
+      - site/**
+      - .github/workflows/pages.yml
   pull_request:
+    paths-ignore:
+      - site/**
+      - .github/workflows/pages.yml
 
 permissions:
   contents: read

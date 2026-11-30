@@ -22,6 +22,7 @@
 </p>
 
 <p align="center">
+  <a href="https://eternity4719.github.io/furnace/">官网</a> ·
   <a href="#下载">下载</a> ·
   <a href="#能做什么">能做什么</a> ·
   <a href="#为什么没有总分">为什么没有总分</a> ·
