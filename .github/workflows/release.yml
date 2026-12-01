@@ -1,6 +1,7 @@
 # 自动发版:本仓库 main 分支的 push 让 CI 通过后,看 tauri.conf.json 里的版本号,
 # 这个版本还没发布过就打包、打 v 标签、正式发布;发布过了就什么都不做。
-# 发新版 = 改版本号(tauri.conf.json、Cargo.toml、app/package.json 三处一致,CI 会查)然后推到 main。
+# 发新版 = 改版本号(tauri.conf.json、Cargo.toml、app/package.json 三处一致,CI 会查),
+# CHANGELOG.md 里写好 `## 版本号 (日期)` 那一节(Release 页的说明就用它,CI 也会查),然后推到 main。
 #
 # 安全:workflow_run 也会被别人从 fork 提的 PR 触发(分支名同样可以叫 main),
 # 所以只认"本仓库的 push 事件";打包的 job 没有写权限,只有最后上传发布的 job 能写。
@@ -35,6 +36,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       release: ${{ steps.v.outputs.release }}
       sha: ${{ steps.v.outputs.sha }}
+      notes: ${{ steps.v.outputs.notes }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -49,6 +51,13 @@ jobs:
           ver=$(jq -r .version app/src-tauri/tauri.conf.json)
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Release 页的说明:CHANGELOG.md 里 `## 版本号 (日期)` 到下一个 `## ` 之间(CI 已查过有这一节)
+          notes=$(awk -v v="$ver" '$1 == "##" { if (found) exit; found = ($2 == v); next } found' CHANGELOG.md)
+          if [ -z "$(tr -d '[:space:]' <<< "$notes")" ]; then
+            echo "::error::CHANGELOG.md 里 ## $ver 这一节是空的"
+            exit 1
+          fi
+          { echo "notes<<NOTES_EOF"; echo "$notes"; echo "NOTES_EOF"; } >> "$GITHUB_OUTPUT"
           # 只有明确"没找到"才算没发过;网络、限流、鉴权出错一律停下,免得把已发的版本重新打包覆盖
           if out=$(gh release view "v$ver" --repo "$GITHUB_REPOSITORY" 2>&1); then
             echo "v$ver 已经发布过,跳过"
@@ -140,4 +149,6 @@ jobs:
           name: 炉大师 v${{ needs.check.outputs.version }}
           files: out/*
           make_latest: true
+          # 说明用 CHANGELOG.md 里这一版的那节;后面再附上 GitHub 自动生成的提交对比链接
+          body: ${{ needs.check.outputs.notes }}
           generate_release_notes: true

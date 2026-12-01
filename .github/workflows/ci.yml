@@ -50,6 +50,12 @@ jobs:
             Write-Output "::error::三处版本号不一致,发版会读 tauri.conf.json 的版本"
             exit 1
           }
+          # 发版时 Release 页的说明取自 CHANGELOG.md 里 `## 版本号` 那一节,没写就别让它发出去
+          $heading = Get-Content CHANGELOG.md -Encoding utf8 | Where-Object { ($_ -split ' ')[0] -eq '##' -and ($_ -split ' ')[1] -eq $conf }
+          if (-not $heading) {
+            Write-Output "::error::CHANGELOG.md 里没有 ## $conf 这一节,发版时 Release 页会没有更新说明"
+            exit 1
+          }
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
