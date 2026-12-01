@@ -24,8 +24,16 @@ pub fn gpu_temperatures() -> Vec<GpuTemp> {
     }
 }
 
-/// 第 `number` 块物理硬盘的温度(°C)
-pub fn disk_temperature(number: u32) -> Option<f32> {
+/// 硬盘温度
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct DiskTemp {
+    pub celsius: f32,
+    /// 硬盘自己报的警告温度(到了就会降速);很多盘不报
+    pub warning_c: Option<f32>,
+}
+
+/// 第 `number` 块物理硬盘的温度
+pub fn disk_temperature(number: u32) -> Option<DiskTemp> {
     #[cfg(windows)]
     {
         crate::win::sensors::disk_temperature(number)

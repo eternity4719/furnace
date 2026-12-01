@@ -6,7 +6,7 @@
 //!   相对基础频率的百分比,睿频时超过 100
 
 use super::device::Device;
-use crate::sensors::GpuTemp;
+use crate::sensors::{DiskTemp, GpuTemp};
 use std::mem::size_of;
 use windows::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTER_PERFDATA, D3DKMT_CLOSEADAPTER, D3DKMT_OPENADAPTERFROMLUID,
@@ -69,13 +69,13 @@ pub fn gpu_temperatures() -> Vec<GpuTemp> {
     out
 }
 
-/// 第 `number` 块物理硬盘的温度(°C),和 `MSFT_PhysicalDisk.DeviceId` 是同一个编号
-pub fn disk_temperature(number: u32) -> Option<f32> {
+/// 第 `number` 块物理硬盘的温度,和 `MSFT_PhysicalDisk.DeviceId` 是同一个编号
+pub fn disk_temperature(number: u32) -> Option<DiskTemp> {
     temperature_of(&Device::physical_drive(number)?)
 }
 
-/// 已打开的硬盘的温度
-pub fn temperature_of(dev: &Device) -> Option<f32> {
+/// 已打开的硬盘的温度,连同硬盘自己报的警告温度
+pub fn temperature_of(dev: &Device) -> Option<DiskTemp> {
     let query = STORAGE_PROPERTY_QUERY {
         PropertyId: StorageDeviceTemperatureProperty,
         QueryType: PropertyStandardQuery,
@@ -102,7 +102,12 @@ pub fn temperature_of(dev: &Device) -> Option<f32> {
     }
     // 第一个是整盘的综合温度(NVMe 的 Composite)
     let c = desc.TemperatureInfo[0].Temperature as f32;
-    (c > 0.0 && c < 150.0).then_some(c)
+    // 警告温度(NVMe 的 WCTEMP):盘自己定的"再热就要降速"的线;没填或不像话的不要
+    let warn = desc.WarningTemperature as f32;
+    (c > 0.0 && c < 150.0).then_some(DiskTemp {
+        celsius: c,
+        warning_c: (50.0..=110.0).contains(&warn).then_some(warn),
+    })
 }
 
 /// 盘符(如 `C`)所在的物理硬盘编号

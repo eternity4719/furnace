@@ -74,7 +74,10 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 bus: parse::disk_bus(r.bus_type).map(Into::into),
                 health: parse::disk_health(r.health_status).map(Into::into),
                 letters,
-                temperature_c: device.as_ref().and_then(sensors::temperature_of),
+                temperature_c: device
+                    .as_ref()
+                    .and_then(sensors::temperature_of)
+                    .map(|t| t.celsius),
                 partitions,
                 health_detail: device.as_ref().and_then(nvme::health),
             };

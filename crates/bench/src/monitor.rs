@@ -18,7 +18,8 @@ const INTERVAL: Duration = Duration::from_secs(1);
 const THROTTLE_PERCENT: f64 = 85.0;
 /// 显卡核心温度到这个数提示偏热(多数显卡 83~87 °C 开始自己降频)
 const GPU_HOT_C: f32 = 85.0;
-/// 硬盘温度到这个数提示偏热(固态多在 70~80 °C 开始降速)
+/// 硬盘没报自己的警告温度时,到这个数提示偏热(固态多在 70~80 °C 开始降速);
+/// 报了就用它的(NVMe 的 WCTEMP,常见 80 多度,持续写入时 70 多度是正常的)
 const DISK_HOT_C: f32 = 70.0;
 
 /// 一次读数,推给界面
@@ -58,6 +59,8 @@ struct Tagged {
     category: Option<Category>,
     multi_core: bool,
     sample: SensorSample,
+    /// 这次判断硬盘偏热用的线(盘自己报的警告温度,没有就是 [`DISK_HOT_C`])
+    disk_limit: f32,
 }
 
 /// 当前在跑哪一项,由进度事件更新
@@ -100,7 +103,9 @@ impl Monitor {
                     .into_iter()
                     .map(|g| g.celsius)
                     .reduce(f32::max);
-                let disk_c = disk.and_then(sensors::disk_temperature);
+                let disk_t = disk.and_then(sensors::disk_temperature);
+                let disk_c = disk_t.map(|t| t.celsius);
+                let disk_limit = disk_t.and_then(|t| t.warning_c).unwrap_or(DISK_HOT_C);
                 let sample = SensorSample {
                     cpu_percent,
                     cpu_mhz: cpu_percent.zip(base_mhz).map(|(p, b)| p / 100.0 * b as f64),
@@ -108,13 +113,14 @@ impl Monitor {
                     disk_c,
                     cpu_low: p.multi_core && cpu_percent.is_some_and(|v| v < THROTTLE_PERCENT),
                     gpu_hot: gpu_c.is_some_and(|c| c >= GPU_HOT_C),
-                    disk_hot: disk_c.is_some_and(|c| c >= DISK_HOT_C),
+                    disk_hot: disk_c.is_some_and(|c| c >= disk_limit),
                 };
                 on_sample(&sample);
                 samples.push(Tagged {
                     category: p.category,
                     multi_core: p.multi_core,
                     sample,
+                    disk_limit,
                 });
             }
         });
@@ -169,9 +175,11 @@ fn summarize(samples: &[Tagged], base_mhz: Option<u32>) -> SensorReport {
     let gpu_max_c = in_cat(Category::Gpu)
         .filter_map(|t| t.sample.gpu_c)
         .reduce(f32::max);
-    let disk_max_c = in_cat(Category::Disk)
-        .filter_map(|t| t.sample.disk_c)
-        .reduce(f32::max);
+    // 硬盘测试期间最热的那个读数,连同当时用的偏热线
+    let disk_hottest = in_cat(Category::Disk)
+        .filter_map(|t| t.sample.disk_c.map(|c| (c, t.disk_limit)))
+        .reduce(|a, b| if b.0 > a.0 { b } else { a });
+    let disk_max_c = disk_hottest.map(|(c, _)| c);
 
     let mut alerts = Vec::new();
     if let Some(min) = cpu_min_percent
@@ -192,11 +200,11 @@ fn summarize(samples: &[Tagged], base_mhz: Option<u32>) -> SensorReport {
             "显卡最高 {c:.0} °C,偏热,显卡会自己降频。检查显卡风扇、清灰,机箱风道"
         ));
     }
-    if let Some(c) = disk_max_c
-        && c >= DISK_HOT_C
+    if let Some((c, limit)) = disk_hottest
+        && c >= limit
     {
         alerts.push(format!(
-            "硬盘最高 {c:.0} °C,偏热,长时间读写会降速。固态硬盘可以加个散热片"
+            "硬盘最高 {c:.0} °C,到了 {limit:.0} °C 的警告线,长时间读写会降速。固态硬盘可以加个散热片"
         ));
     }
     SensorReport {
@@ -218,6 +226,7 @@ mod tests {
             category: Some(category),
             multi_core,
             sample,
+            disk_limit: DISK_HOT_C,
         }
     }
 
@@ -263,6 +272,26 @@ mod tests {
         assert_eq!(r.gpu_max_c, Some(88.0));
         assert_eq!(r.alerts.len(), 3);
         assert!(r.alerts[0].contains("2.80 GHz"), "{}", r.alerts[0]);
+    }
+
+    #[test]
+    fn 硬盘按自己报的警告温度判断() {
+        let disk = |c, limit| Tagged {
+            disk_limit: limit,
+            ..tag(
+                Category::Disk,
+                false,
+                SensorSample {
+                    disk_c: Some(c),
+                    ..Default::default()
+                },
+            )
+        };
+        // 警告线 82 °C 的盘到 75 °C 不提示
+        assert!(summarize(&[disk(75.0, 82.0)], None).alerts.is_empty());
+        let r = summarize(&[disk(75.0, 82.0), disk(83.0, 82.0)], None);
+        assert_eq!(r.disk_max_c, Some(83.0));
+        assert!(r.alerts[0].contains("82 °C"), "{}", r.alerts[0]);
     }
 
     #[test]
