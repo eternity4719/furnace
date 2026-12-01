@@ -103,6 +103,12 @@ export function fmtPercent(part: number, whole: number): string {
   return whole > 0 ? `${Math.round((part / whole) * 100)}%` : UNKNOWN;
 }
 
+/** 通电时间:`10279 小时(约 428 天)`,和后端配置单文字同口径 */
+export function fmtHours(h: number): string {
+  if (bad(h)) return UNKNOWN;
+  return `${h} 小时(约 ${Math.floor((h + 12) / 24)} 天)`;
+}
+
 /** 温度取整:`45 °C` */
 export function fmtTemp(v: number): string {
   if (bad(v)) return UNKNOWN;

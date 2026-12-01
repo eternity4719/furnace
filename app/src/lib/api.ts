@@ -78,6 +78,23 @@ export interface Disk {
   temperature_c: number | null;
   /** 每个分区的空间(没有盘符的分区不列) */
   partitions: PartitionSpace[];
+  /** 健康详情;目前只有 NVMe 盘读得到 */
+  health_detail: DiskHealth | null;
+}
+
+/** 硬盘自己记的健康数据(NVMe 健康日志) */
+export interface DiskHealth {
+  power_on_hours: number;
+  power_cycles: number;
+  written_bytes: number;
+  read_bytes: number;
+  /** 剩余寿命 %:100 减去厂商按写入量估算的已用寿命 */
+  life_left_percent: number;
+  unsafe_shutdowns: number;
+  /** 数据校验出错次数,正常是 0 */
+  media_errors: number;
+  /** 硬盘自己报的严重警告,0 是没有 */
+  critical_warning: number;
 }
 
 export interface PartitionSpace {
@@ -95,6 +112,8 @@ export interface Display {
   refresh_hz: number | null;
   diagonal_inch: number | null;
   primary: boolean;
+  /** 生产日期(EDID 里写的),如 "2023 年第 12 周" */
+  manufactured: string | null;
 }
 
 export interface Os {

@@ -8,6 +8,7 @@ mod disk;
 mod display;
 mod gpu;
 mod memory;
+mod nvme;
 mod os;
 mod power;
 pub(crate) mod sensors;

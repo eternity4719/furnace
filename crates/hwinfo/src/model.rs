@@ -147,6 +147,27 @@ pub struct Disk {
     /// 每个分区的空间(和 `letters` 一一对应,读不到空间的分区不列)
     #[serde(default)]
     pub partitions: Vec<PartitionSpace>,
+    /// 健康详情(通电时间、写入量、剩余寿命);目前只有 NVMe 盘读得到
+    #[serde(default)]
+    pub health_detail: Option<DiskHealth>,
+}
+
+/// 硬盘自己记的健康数据(NVMe 健康日志)
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct DiskHealth {
+    pub power_on_hours: u64,
+    pub power_cycles: u64,
+    /// 累计写入、读取(字节)
+    pub written_bytes: u64,
+    pub read_bytes: u64,
+    /// 剩余寿命(%):厂商按写入量估算的寿命用掉多少,100 减去它,最低 0
+    pub life_left_percent: u8,
+    /// 没正常关机就断电的次数
+    pub unsafe_shutdowns: u64,
+    /// 数据校验出错的次数,正常是 0
+    pub media_errors: u64,
+    /// 硬盘自己报的严重警告,0 是没有(备用块不够、过热、变只读等)
+    pub critical_warning: u8,
 }
 
 impl Disk {
@@ -181,6 +202,9 @@ pub struct Display {
     /// 对角线尺寸(英寸),从 EDID 算
     pub diagonal_inch: Option<f32>,
     pub primary: bool,
+    /// 生产日期(EDID 里写的),如 `2023 年第 12 周`
+    #[serde(default)]
+    pub manufactured: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

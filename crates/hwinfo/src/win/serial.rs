@@ -2,18 +2,10 @@
 //! 硬盘(NVMe 发 Identify 命令读,其余 `MSFT_PhysicalDisk`)、内存 `Win32_PhysicalMemory`、显示器 EDID。
 //! 只在详情页点"显示序列号"时读,不进 `HardwareInfo`(见 `crate::Serials`)。
 
-use super::{SectionResult, memory, sensors, spawn, take, util};
+use super::{SectionResult, memory, nvme, spawn, take, util};
 use crate::{CollectError, NamedSerial, Serials, parse};
 use serde::Deserialize;
-use std::mem::size_of;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::CloseHandle;
-use windows::Win32::System::IO::DeviceIoControl;
-use windows::Win32::System::Ioctl::{
-    IOCTL_STORAGE_QUERY_PROPERTY, NVMeDataTypeIdentify, PropertyStandardQuery, ProtocolTypeNvme,
-    STORAGE_PROPERTY_ID, STORAGE_PROTOCOL_SPECIFIC_DATA, STORAGE_QUERY_TYPE,
-    StorageAdapterProtocolSpecificProperty,
-};
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -95,70 +87,13 @@ fn disks() -> SectionResult<Vec<NamedSerial>> {
             let wmi = parse::serial_opt(r.serial_number).filter(|s| !parse::is_eui64(s));
             let item = NamedSerial {
                 name: parse::clean_opt(r.friendly_name).or_else(|| parse::clean_opt(r.model)),
-                serial: number.and_then(nvme_serial).or(wmi),
+                serial: number.and_then(nvme::serial).or(wmi),
             };
             (number.unwrap_or(u32::MAX), item)
         })
         .collect();
     list.sort_by_key(|(n, _)| *n);
     Ok(list.into_iter().map(|(_, d)| d).collect())
-}
-
-/// NVMe Identify Controller 的查询/返回缓冲区:前 8 字节是 STORAGE_PROPERTY_QUERY 的头
-/// (返回时是 STORAGE_PROTOCOL_DATA_DESCRIPTOR 的 Version/Size),接着协议参数,再接 4096 字节数据
-#[repr(C)]
-struct IdentifyBuffer {
-    property_id: STORAGE_PROPERTY_ID,
-    query_type: STORAGE_QUERY_TYPE,
-    spec: STORAGE_PROTOCOL_SPECIFIC_DATA,
-    data: [u8; 4096],
-}
-
-/// 向第 `number` 块硬盘发 NVMe Identify Controller,取第 4~23 字节的序列号。不是 NVMe 盘就返回 None
-fn nvme_serial(number: u32) -> Option<String> {
-    let handle = sensors::open_device(&format!(r"\\.\PhysicalDrive{number}"))?;
-    let mut buf = Box::new(IdentifyBuffer {
-        // 控制器信息要按"适配器"查;按"设备"查 CNS=1 拿回来的是命名空间信息(开头是扇区数)
-        property_id: StorageAdapterProtocolSpecificProperty,
-        query_type: PropertyStandardQuery,
-        spec: STORAGE_PROTOCOL_SPECIFIC_DATA {
-            ProtocolType: ProtocolTypeNvme,
-            DataType: NVMeDataTypeIdentify.0 as u32,
-            // CNS = 1:控制器信息
-            ProtocolDataRequestValue: 1,
-            ProtocolDataOffset: size_of::<STORAGE_PROTOCOL_SPECIFIC_DATA>() as u32,
-            ProtocolDataLength: 4096,
-            ..Default::default()
-        },
-        data: [0; 4096],
-    });
-    let len = size_of::<IdentifyBuffer>() as u32;
-    let ptr: *mut IdentifyBuffer = &mut *buf;
-    let mut returned = 0u32;
-    let ok = unsafe {
-        DeviceIoControl(
-            handle,
-            IOCTL_STORAGE_QUERY_PROPERTY,
-            Some(ptr.cast()),
-            len,
-            Some(ptr.cast()),
-            len,
-            Some(&mut returned),
-            None,
-        )
-    };
-    unsafe {
-        let _ = CloseHandle(handle);
-    }
-    if ok.is_err() || (returned as usize) < size_of::<IdentifyBuffer>() {
-        return None;
-    }
-    // 返回的数据从协议参数开头往后 ProtocolDataOffset 字节处开始,正常就是 data
-    if buf.spec.ProtocolDataOffset as usize != size_of::<STORAGE_PROTOCOL_SPECIFIC_DATA>() {
-        return None;
-    }
-    let sn: String = buf.data[4..24].iter().map(|&b| b as char).collect();
-    parse::serial(&sn)
 }
 
 fn memory_modules() -> SectionResult<Vec<NamedSerial>> {

@@ -1,5 +1,7 @@
 //! 纯解析逻辑:不碰系统接口,全部可以用写死的样例数据单元测试。
 
+use crate::DiskHealth;
+
 /// BIOS/主板里常见的"没填"占位字符串,当作未知
 const PLACEHOLDERS: &[&str] = &[
     "to be filled by o.e.m.",
@@ -55,6 +57,36 @@ pub fn serial(s: &str) -> Option<String> {
     let first = chars.next();
     let same = first.is_some_and(|f| chars.all(|c| c == f));
     (!fake && !same && v.len() >= 4).then_some(v)
+}
+
+/// 解析 NVMe 健康日志(日志页 02h)。拿复合温度(开尔文)核对:不在 0~100 °C 之间说明数据不对,
+/// 返回 None(按错的查询方式拿回来的是别的数据)。
+pub fn nvme_health(log: &[u8]) -> Option<DiskHealth> {
+    if log.len() < 512 {
+        return None;
+    }
+    let kelvin = u16::from_le_bytes([log[1], log[2]]);
+    if !(273..=373).contains(&kelvin) {
+        return None;
+    }
+    // 计数都是 16 字节小端整数,实际不会超过 u64
+    let count = |at: usize| -> u64 {
+        let mut b = [0u8; 16];
+        b.copy_from_slice(&log[at..at + 16]);
+        u64::try_from(u128::from_le_bytes(b)).unwrap_or(u64::MAX)
+    };
+    // 读写量的单位是"1000 个 512 字节"
+    const UNIT: u64 = 512_000;
+    Some(DiskHealth {
+        critical_warning: log[0],
+        life_left_percent: 100u8.saturating_sub(log[5]),
+        read_bytes: count(32).saturating_mul(UNIT),
+        written_bytes: count(48).saturating_mul(UNIT),
+        power_cycles: count(112),
+        power_on_hours: count(128),
+        unsafe_shutdowns: count(144),
+        media_errors: count(160),
+    })
 }
 
 /// NVMe 的 EUI-64 编号(`0025_3851_4150_1234.`):WMI 拿它当硬盘序列号,但不是标签上印的那串
@@ -398,6 +430,8 @@ pub struct EdidInfo {
     pub diagonal_inch: Option<f32>,
     /// 序列号:描述符 0xFF 的文本;没有就取基本块第 12~15 字节的数字序列号
     pub serial: Option<String>,
+    /// 生产日期,如 `2023 年第 12 周`;只写了年份时是 `2023 年`
+    pub manufactured: Option<String>,
 }
 
 /// 解析 EDID 基本块(前 128 字节)。头不对返回 `None`。
@@ -457,11 +491,22 @@ pub fn parse_edid(edid: &[u8]) -> Option<EdidInfo> {
     let serial =
         serial_text.or_else(|| (number != 0 && number != 0x0101_0101).then(|| number.to_string()));
 
+    // 第 16 字节是周(1~54;0 是没写,0xFF 表示第 17 字节是"型号年份"而不是生产年份),第 17 字节是年份 - 1990
+    let year = 1990 + u32::from(edid[17]);
+    let manufactured = match edid[16] {
+        0xFF => None,
+        _ if edid[17] < 10 => None,
+        0 => Some(format!("{year} 年")),
+        w @ 1..=54 => Some(format!("{year} 年第 {w} 周")),
+        _ => None,
+    };
+
     Some(EdidInfo {
         manufacturer: letters,
         name,
         diagonal_inch,
         serial,
+        manufactured,
     })
 }
 
@@ -873,6 +918,49 @@ mod tests {
             parse_edid(&e).unwrap().serial.as_deref(),
             Some("304NTQDAB123")
         );
+    }
+
+    #[test]
+    fn edid_生产日期() {
+        let mut e = sample_edid();
+        // 样例年份字节是 0(1990 年):当成没写
+        assert_eq!(parse_edid(&e).unwrap().manufactured, None);
+        e[16] = 12;
+        e[17] = 33;
+        assert_eq!(
+            parse_edid(&e).unwrap().manufactured.as_deref(),
+            Some("2023 年第 12 周")
+        );
+        e[16] = 0;
+        assert_eq!(
+            parse_edid(&e).unwrap().manufactured.as_deref(),
+            Some("2023 年")
+        );
+        // 0xFF:第 17 字节是型号年份,不是生产日期
+        e[16] = 0xFF;
+        assert_eq!(parse_edid(&e).unwrap().manufactured, None);
+    }
+
+    #[test]
+    fn nvme_健康日志() {
+        let mut log = vec![0u8; 512];
+        log[1..3].copy_from_slice(&313u16.to_le_bytes()); // 40 °C
+        log[5] = 3; // 寿命用掉 3%
+        log[48..56].copy_from_slice(&20_000_000u64.to_le_bytes()); // 写入 20000000 单位 = 10.24 TB
+        log[112..120].copy_from_slice(&456u64.to_le_bytes());
+        log[128..136].copy_from_slice(&1234u64.to_le_bytes());
+        let h = nvme_health(&log).unwrap();
+        assert_eq!(h.life_left_percent, 97);
+        assert_eq!(h.written_bytes, 10_240_000_000_000);
+        assert_eq!(h.power_cycles, 456);
+        assert_eq!(h.power_on_hours, 1234);
+        // 寿命用超 100% 的老盘,剩余写 0 不写负数
+        log[5] = 120;
+        assert_eq!(nvme_health(&log).unwrap().life_left_percent, 0);
+        // 温度不像话:数据不对
+        log[1..3].copy_from_slice(&0u16.to_le_bytes());
+        assert_eq!(nvme_health(&log), None);
+        assert_eq!(nvme_health(&[0u8; 10]), None);
     }
 
     #[test]

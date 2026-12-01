@@ -69,6 +69,7 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 letters,
                 temperature_c: number.and_then(super::sensors::disk_temperature),
                 partitions,
+                health_detail: number.and_then(super::nvme::health),
             };
             (number, disk)
         })

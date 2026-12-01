@@ -145,6 +145,8 @@ export function buildOverview(info: HardwareInfo): OverviewRow[] {
         d.size_bytes != null ? fmtDecimal(d.size_bytes) : `容量${UNKNOWN}`,
         orUnknown(join([d.bus, d.media])),
         orUnknown(d.health),
+        // 只放最要紧的剩余寿命,通电时间、写入量在详情页
+        ...(d.health_detail ? [`剩余寿命 ${d.health_detail.life_left_percent}%`] : []),
         // 没有盘符的盘(没分区、被隐藏)读不到,不写
         ...(used ? [`已用 ${fmtDecimal(used[0])}(${fmtPercent(used[0], used[1])})`] : []),
         ...(d.temperature_c != null ? [`当前 ${fmtTemp(d.temperature_c)}`] : []),

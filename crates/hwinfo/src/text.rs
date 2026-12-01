@@ -1,7 +1,7 @@
 //! 纯文本配置单:命令行输出和界面上"一键复制全部配置"共用这一份,保证两边一致。
 
-use crate::HardwareInfo;
 use crate::parse::{format_binary, format_decimal, format_vram};
+use crate::{DiskHealth, HardwareInfo};
 use std::fmt::Write;
 
 const UNKNOWN: &str = "未知";
@@ -164,6 +164,9 @@ pub fn to_text(info: &HardwareInfo) -> String {
             or_unknown(d.health.clone()),
             temp_suffix(d.temperature_c),
         );
+        if let Some(h) = &d.health_detail {
+            let _ = writeln!(o, "    {}", health_text(h));
+        }
     }
 
     o.push_str("【显示器】\n");
@@ -175,9 +178,14 @@ pub fn to_text(info: &HardwareInfo) -> String {
             (Some(w), Some(h)) => Some(format!("{w}×{h}")),
             _ => None,
         };
+        let made = d
+            .manufactured
+            .as_ref()
+            .map(|m| format!(" · {m}生产"))
+            .unwrap_or_default();
         let _ = writeln!(
             o,
-            "  {}{}:{} · {} · {}",
+            "  {}{}:{} · {} · {}{made}",
             or_unknown(d.name.clone()),
             if d.primary { "(主)" } else { "" },
             or_unknown(res),
@@ -246,6 +254,29 @@ pub fn to_text(info: &HardwareInfo) -> String {
     }
     let _ = writeln!(o, "\n由 炉大师 生成 · {}", info.collected_at);
     o
+}
+
+/// 硬盘健康详情一行:`通电 1234 小时 · 通电 456 次 · 累计写入 10.2 TB · 剩余寿命 97% · …`
+fn health_text(h: &DiskHealth) -> String {
+    let mut parts = vec![
+        format!(
+            "通电 {} 小时(约 {} 天)",
+            h.power_on_hours,
+            (h.power_on_hours + 12) / 24
+        ),
+        format!("通电 {} 次", h.power_cycles),
+        format!("累计写入 {}", format_decimal(h.written_bytes)),
+        format!("剩余寿命 {}%", h.life_left_percent),
+        format!("异常断电 {} 次", h.unsafe_shutdowns),
+    ];
+    // 正常情况下是 0,有了才写
+    if h.media_errors > 0 {
+        parts.push(format!("数据错误 {} 次", h.media_errors));
+    }
+    if h.critical_warning != 0 {
+        parts.push("硬盘报了严重警告".into());
+    }
+    parts.join(" · ")
 }
 
 /// 读到温度才在行尾带上 ` · 当前 45 °C`,读不到不写(核显、U 盘本来就没有,写"未知"是噪音)

@@ -1,12 +1,13 @@
 // 把 HardwareInfo 摊成"分类 → 条目组 → 名称/值"三层,配置详情页按它画表格、按行复制
 
-import type { Gpu, HardwareInfo, NamedSerial, Serials } from "./api";
+import type { DiskHealth, Gpu, HardwareInfo, NamedSerial, Serials } from "./api";
 import {
   UNKNOWN,
   fmtBinary,
   fmtCache,
   fmtCoresThreads,
   fmtDecimal,
+  fmtHours,
   fmtInch,
   fmtLink,
   fmtMbps,
@@ -69,6 +70,21 @@ export interface Section {
 
 function row(label: string, value: string | null | undefined): Row {
   return { label, value: orUnknown(value) };
+}
+
+/** 硬盘健康详情的几行;读不到(SATA 盘、U 盘)就一行都不加 */
+function healthRows(h: DiskHealth | null): Row[] {
+  if (h == null) return [];
+  return [
+    row("剩余寿命", `${h.life_left_percent}%`),
+    row("通电时间", fmtHours(h.power_on_hours)),
+    row("通电次数", `${h.power_cycles} 次`),
+    row("累计写入", fmtDecimal(h.written_bytes)),
+    row("累计读取", fmtDecimal(h.read_bytes)),
+    row("异常断电", `${h.unsafe_shutdowns} 次`),
+    row("数据错误", h.media_errors > 0 ? `${h.media_errors} 次` : "0 次(正常)"),
+    row("严重警告", h.critical_warning !== 0 ? "有,硬盘自己报了问题,尽快备份数据" : "无"),
+  ];
 }
 
 export function rowCopyText(r: Row): string {
@@ -191,6 +207,7 @@ export function buildSections(info: HardwareInfo): Section[] {
             row("类型", d.media),
             row("接口", d.bus),
             row("健康", d.health),
+            ...healthRows(d.health_detail),
             row("当前温度", mapOr(d.temperature_c, fmtTemp)),
             row(
               "已用空间",
@@ -216,6 +233,7 @@ export function buildSections(info: HardwareInfo): Section[] {
           row("分辨率", fmtResolution(d.width, d.height)),
           row("刷新率", mapOr(d.refresh_hz, (r) => `${r} Hz`)),
           row("尺寸", mapOr(d.diagonal_inch, fmtInch)),
+          row("生产日期", d.manufactured),
           row("主显示器", d.primary ? "是" : "否"),
         ],
       })),
