@@ -141,7 +141,7 @@ pub struct Disk {
     /// 这块盘上的盘符,如 `["C:", "D:"]`
     #[serde(default)]
     pub letters: Vec<String>,
-    /// 采集时的温度(°C);有的 U 盘、移动硬盘读不到
+    /// 采集时的温度(°C)。只读固态盘(机械盘休眠时一问就转起来);有的 U 盘、移动硬盘读不到
     #[serde(default)]
     pub temperature_c: Option<f32>,
     /// 每个分区的空间(和 `letters` 一一对应,读不到空间的分区不列)

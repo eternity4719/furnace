@@ -50,8 +50,12 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 .map(|c| format!("{}:", c.to_ascii_uppercase()))
                 .collect();
             letters.sort();
-            // 温度和健康日志都要问盘,只开一次
-            let device = number.and_then(Device::physical_drive);
+            let media = parse::disk_media(r.media_type, r.bus_type);
+            // 温度和健康日志都要问盘,只开一次。只问固态盘:机械盘在休眠时被问会先转起来,
+            // 要等好几秒,整个硬盘一项会拖过超时变成"读取超时",每次打开程序还把盘吵醒
+            let device = number
+                .filter(|_| media == Some("SSD"))
+                .and_then(Device::physical_drive);
             let partitions = letters
                 .iter()
                 .filter_map(|l| {
@@ -66,7 +70,7 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
             let disk = Disk {
                 model: parse::clean_opt(r.friendly_name).or_else(|| parse::clean_opt(r.model)),
                 size_bytes: r.size.filter(|&s| s > 0),
-                media: parse::disk_media(r.media_type, r.bus_type).map(Into::into),
+                media: media.map(Into::into),
                 bus: parse::disk_bus(r.bus_type).map(Into::into),
                 health: parse::disk_health(r.health_status).map(Into::into),
                 letters,
