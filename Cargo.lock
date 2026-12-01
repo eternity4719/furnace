@@ -919,6 +919,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "windows",
+ "wry",
 ]
 
 [[package]]

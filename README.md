@@ -111,7 +111,7 @@
 
 到 [Releases](../../releases) 下载 `furnace_x.y.z_x64.exe`，**一个文件，不用安装，双击就能用**。不想用了直接删掉。
 
-**系统要求**：Windows 10 / 11 64 位。界面靠系统的 Microsoft Edge WebView2 运行时显示：Windows 11 自带，大多数 Windows 10 也已经随 Edge 装好了；检测不到时会弹窗提示去微软官网下载。
+**系统要求**：Windows 10 / 11 64 位。界面靠系统的 Microsoft Edge WebView2 运行时显示：Windows 11 自带，大多数 Windows 10 也已经随 Edge 装好了；Windows Server 通常没有。检测不到时会弹窗，点确定就下载微软官方的安装程序，装好再打开炉大师。
 
 **"Windows 已保护你的电脑"怎么办**：炉大师没有购买代码签名证书，第一次运行时 SmartScreen 会拦一下。点 **更多信息 → 仍要运行** 即可。不放心的话，先核对校验值：
 

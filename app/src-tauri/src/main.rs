@@ -6,6 +6,11 @@ mod history;
 mod webview2;
 
 fn main() {
+    // 缺 WebView2 时 Tauri 自己弹一个英文报错框就退出,轮不到下面的中文提示,所以在它之前先查
+    if !webview2::available() {
+        webview2::prompt_install();
+        return;
+    }
     let result = tauri::Builder::default()
         .manage(commands::BenchState::default())
         .invoke_handler(tauri::generate_handler![
@@ -28,7 +33,7 @@ fn main() {
             commands::open_data_dir,
         ])
         .run(tauri::generate_context!());
-    // 没有控制台,出错不能无声闪退:弹窗说明。缺 WebView2 是最常见的原因,单独提示去装
+    // 没有控制台,出错不能无声闪退:弹窗说明
     if let Err(e) = result {
         webview2::report_startup_error(&e.to_string());
     }

@@ -18,9 +18,10 @@ hwinfo = { path = "../../crates/hwinfo" }
 bench = { path = "../../crates/bench" }
 
 [target.'cfg(windows)'.dependencies]
-# 便携版启动时检查 WebView2,没装就弹系统对话框提示
+# 启动失败、缺 WebView2 时弹系统对话框提示
 windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",
-    "Win32_System_Registry",
 ] }
+# 只用它的 webview_version():和 Tauri 判断"装没装 WebView2"是同一个函数。版本跟 tauri 依赖的那份对齐,不会多编一份
+wry = { version = "0.58", default-features = false }
