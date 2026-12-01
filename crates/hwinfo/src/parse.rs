@@ -486,10 +486,14 @@ pub fn parse_edid(edid: &[u8]) -> Option<EdidInfo> {
         ((mm / 25.4 * 10.0).round() / 10.0) as f32
     });
 
-    // 很多显示器不写 0xFF 文本,只在基本块里放一个 32 位数字(0 和 01010101 是没填)
+    // 很多显示器不写 0xFF 文本,只在基本块里放一个 32 位数字。占位值(0、01010101、FFFFFFFF)不算,
+    // 剩下的和文本序列号走同一道过滤(太短、全同一个字符的不要)
     let number = u32::from_le_bytes([edid[12], edid[13], edid[14], edid[15]]);
-    let serial =
-        serial_text.or_else(|| (number != 0 && number != 0x0101_0101).then(|| number.to_string()));
+    let numeric = (![0, 0x0101_0101, u32::MAX].contains(&number))
+        .then(|| number.to_string())
+        .as_deref()
+        .and_then(serial);
+    let serial = serial_text.or(numeric);
 
     // 第 16 字节是周(1~54;0 是没写,0xFF 表示第 17 字节是"型号年份"而不是生产年份),第 17 字节是年份 - 1990
     let year = 1990 + u32::from(edid[17]);
@@ -911,6 +915,12 @@ mod tests {
         let mut e = sample_edid();
         e[12..16].copy_from_slice(&123456u32.to_le_bytes());
         assert_eq!(parse_edid(&e).unwrap().serial.as_deref(), Some("123456"));
+        // 占位值和太短的数字不算序列号
+        for fake in [u32::MAX, 0x0101_0101, 1, 999] {
+            let mut f = sample_edid();
+            f[12..16].copy_from_slice(&fake.to_le_bytes());
+            assert_eq!(parse_edid(&f).unwrap().serial, None, "{fake}");
+        }
         // 0xFF 文本优先
         e[90..95].copy_from_slice(&[0, 0, 0, 0xFF, 0]);
         e[95..108].copy_from_slice(b"304NTQDAB123\n");
