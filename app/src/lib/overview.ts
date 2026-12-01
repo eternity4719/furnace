@@ -130,7 +130,7 @@ export function buildOverview(info: HardwareInfo): OverviewRow[] {
     params: [
       g.vram_bytes != null ? fmtVram(g.vram_bytes) : `显存${UNKNOWN}`,
       `驱动 ${orUnknown(g.driver_version)}`,
-      ...(g.temperature_c != null ? [fmtTemp(g.temperature_c)] : []),
+      ...(g.temperature_c != null ? [`当前 ${fmtTemp(g.temperature_c)}`] : []),
     ],
     driverVendor: driverVendor(g),
   }));
@@ -141,7 +141,7 @@ export function buildOverview(info: HardwareInfo): OverviewRow[] {
       d.size_bytes != null ? fmtDecimal(d.size_bytes) : `容量${UNKNOWN}`,
       orUnknown(join([d.bus, d.media])),
       orUnknown(d.health),
-      ...(d.temperature_c != null ? [fmtTemp(d.temperature_c)] : []),
+      ...(d.temperature_c != null ? [`当前 ${fmtTemp(d.temperature_c)}`] : []),
     ],
   }));
 
