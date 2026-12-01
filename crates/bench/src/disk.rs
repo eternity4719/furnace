@@ -62,11 +62,16 @@ pub struct Volume {
 }
 
 #[cfg(windows)]
-pub use imp::{list_volumes, run};
+pub use imp::{list_volumes, run, test_drive};
 
 #[cfg(not(windows))]
 pub fn list_volumes() -> Vec<Volume> {
     Vec::new()
+}
+
+#[cfg(not(windows))]
+pub fn test_drive(_opts: &BenchOptions) -> Option<char> {
+    None
 }
 
 #[cfg(not(windows))]
@@ -165,6 +170,17 @@ mod imp {
         remove_dir: bool,
         /// 写进结果的说明。临时目录的完整路径里有用户名,会进历史记录和分享截图,不能原样写
         label: String,
+    }
+
+    /// 硬盘跑分实际写在哪个盘(和测试时用的是同一套判断:没选时是临时目录所在的盘)。
+    /// 监测温度、结果里写"测的是哪块硬盘"都用它,不另猜
+    pub fn test_drive(opts: &BenchOptions) -> Option<char> {
+        let loc = resolve_dir(
+            opts.disk_dir.as_deref(),
+            system_drive(),
+            &std::env::temp_dir(),
+        );
+        drive_letter(&loc.dir)
     }
 
     fn system_drive() -> char {

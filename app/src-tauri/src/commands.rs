@@ -214,13 +214,8 @@ fn summarize(info: &HardwareInfo, options: &BenchOptions, gpu: Option<String>) -
             .unwrap_or_default();
         format!("{size} {kind}{speed}").trim().to_string()
     });
-    // 测的是哪个盘就写哪块硬盘;没指定就是系统盘
-    let letter = options
-        .disk_dir
-        .as_ref()
-        .and_then(|p| p.to_string_lossy().chars().next())
-        .or_else(|| std::env::var("SystemDrive").ok()?.chars().next())
-        .map(|c| format!("{}:", c.to_ascii_uppercase()));
+    // 测的是哪个盘就写哪块硬盘(和硬盘跑分同一套判断:没选时是临时目录所在的盘)
+    let letter = bench::disk::test_drive(options).map(|c| format!("{c}:"));
     let disk = info
         .disks
         .iter()

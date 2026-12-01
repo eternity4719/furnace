@@ -4,7 +4,7 @@
 //! 处理器温度不读(要内核驱动,见 `hwinfo::sensors`)。过热最直接的后果是降频,
 //! 所以看多核满载时的实际频率:掉到基础频率以下,多半是过热或供电受限。
 
-use crate::{BenchOptions, Category, Progress};
+use crate::{BenchOptions, Category, Progress, disk};
 use hwinfo::sensors::{self, CpuClock};
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -151,14 +151,9 @@ impl Monitor {
     }
 }
 
-/// 硬盘测试写在哪个盘,就看那块硬盘的温度(没指定是系统盘)
+/// 硬盘测试实际写在哪个盘,就看那块硬盘的温度
 fn test_disk_number(opts: &BenchOptions) -> Option<u32> {
-    let letter = opts
-        .disk_dir
-        .as_ref()
-        .and_then(|p| p.to_string_lossy().chars().next())
-        .or_else(|| std::env::var("SystemDrive").ok()?.chars().next())?;
-    sensors::disk_number_of(letter)
+    disk::test_drive(opts).and_then(sensors::disk_number_of)
 }
 
 fn summarize(samples: &[Tagged], base_mhz: Option<u32>) -> SensorReport {
