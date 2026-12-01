@@ -1,6 +1,6 @@
 // 把 HardwareInfo 摊成"分类 → 条目组 → 名称/值"三层,配置详情页按它画表格、按行复制
 
-import type { Gpu, HardwareInfo } from "./api";
+import type { Gpu, HardwareInfo, NamedSerial, Serials } from "./api";
 import {
   UNKNOWN,
   fmtBinary,
@@ -52,7 +52,8 @@ export type SectionKey =
   | "net"
   | "audio"
   | "os"
-  | "battery";
+  | "battery"
+  | "serial";
 
 export interface Section {
   key: SectionKey;
@@ -281,4 +282,28 @@ export function buildSections(info: HardwareInfo): Section[] {
   });
 
   return sections;
+}
+
+/** 序列号这一节的标题;没读之前 groups 为空,详情页显示"显示序列号"按钮 */
+export const SERIAL_TITLE = "序列号";
+
+/** 序列号一节:每个设备一组,组名是设备,一行序列号(右边能单独复制,查保修时用)。
+ *  整机序列号只有品牌机有,读不到就不列,免得组装机多一行"未知" */
+export function serialSection(s: Serials | null): Section {
+  if (s == null) return { key: "serial", title: SERIAL_TITLE, groups: [], errors: [] };
+  const one = (title: string, serial: string | null): Group => ({ title, rows: [row("序列号", serial)] });
+  const list = (kind: string, items: NamedSerial[]) =>
+    items.map((d, i) => one(d.name ?? `${kind} ${i + 1}`, d.serial));
+  return {
+    key: "serial",
+    title: SERIAL_TITLE,
+    errors: s.errors.map((e) => `${e.section}:${e.message}`),
+    groups: [
+      ...(s.computer != null ? [one("整机", s.computer)] : []),
+      one("主板", s.motherboard),
+      ...list("硬盘", s.disks),
+      ...list("内存", s.memory),
+      ...list("显示器", s.displays),
+    ],
+  };
 }

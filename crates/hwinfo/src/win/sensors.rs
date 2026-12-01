@@ -73,7 +73,7 @@ pub fn gpu_temperatures() -> Vec<GpuTemp> {
 }
 
 /// 打开设备只为查属性,不要读写权限(普通用户也能开)
-fn open_device(path: &str) -> Option<HANDLE> {
+pub(super) fn open_device(path: &str) -> Option<HANDLE> {
     unsafe {
         CreateFileW(
             &HSTRING::from(path),

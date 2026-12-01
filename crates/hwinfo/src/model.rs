@@ -173,6 +173,27 @@ pub struct Os {
     pub arch: Option<String>,
 }
 
+/// 序列号。**故意不放进 [`HardwareInfo`]**:配置单文字、分享图、历史记录、导出文件都由
+/// `HardwareInfo` 生成,序列号只在详情页用户点了才读、只在本机显示,结构上就带不进去。
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct Serials {
+    /// 整机序列号(品牌机、笔记本查保修用);组装机多半是空的
+    pub computer: Option<String>,
+    pub motherboard: Option<String>,
+    pub disks: Vec<NamedSerial>,
+    pub memory: Vec<NamedSerial>,
+    pub displays: Vec<NamedSerial>,
+    pub errors: Vec<CollectError>,
+}
+
+/// 一个设备的名称和序列号
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct NamedSerial {
+    /// 硬盘型号、内存插槽、显示器型号
+    pub name: Option<String>,
+    pub serial: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Battery {
     pub name: Option<String>,

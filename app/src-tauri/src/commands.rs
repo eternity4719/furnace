@@ -43,6 +43,14 @@ pub async fn get_hardware_info() -> Result<HardwareInfo, String> {
         .map_err(|e| format!("采集线程出错:{e}"))
 }
 
+/// 序列号:只有详情页点"显示序列号"时才调。不进配置单、分享图、历史记录和导出文件
+#[tauri::command]
+pub async fn get_serials() -> Result<hwinfo::Serials, String> {
+    tauri::async_runtime::spawn_blocking(hwinfo::collect_serials)
+        .await
+        .map_err(|e| format!("读取线程出错:{e}"))
+}
+
 /// 一键复制用的纯文本配置单(和命令行输出同一份代码)
 #[tauri::command]
 pub fn hardware_text(info: HardwareInfo) -> String {

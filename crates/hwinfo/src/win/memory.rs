@@ -1,5 +1,5 @@
 //! 内存:`Win32_PhysicalMemory`。DDR5 的 `MemoryType` 常为 0,类型看 `SMBIOSMemoryType`;
-//! 当前运行速率用 `ConfiguredClockSpeed`。只选需要的列,不取序列号。
+//! 当前运行速率用 `ConfiguredClockSpeed`。只选需要的列;序列号不在这里读(见 serial.rs)。
 
 use super::{SectionResult, util};
 use crate::{Memory, MemoryModule, parse};
@@ -19,6 +19,14 @@ struct PhysicalMemory {
     configured_clock_speed: Option<u32>,
     manufacturer: Option<String>,
     part_number: Option<String>,
+}
+
+/// 插槽名:`BankLabel / DeviceLocator`,只有一个就用那一个(序列号页按同样的名字列)
+pub(super) fn slot_name(bank: Option<String>, locator: Option<String>) -> Option<String> {
+    match (bank, locator) {
+        (Some(b), Some(l)) => Some(format!("{b} / {l}")),
+        (b, l) => b.or(l),
+    }
 }
 
 pub fn collect() -> SectionResult<Memory> {
@@ -41,12 +49,8 @@ pub fn collect() -> SectionResult<Memory> {
                 bank.as_deref().unwrap_or(""),
                 locator.as_deref().unwrap_or("")
             ));
-            let slot = match (bank, locator) {
-                (Some(b), Some(l)) => Some(format!("{b} / {l}")),
-                (b, l) => b.or(l),
-            };
             MemoryModule {
-                slot,
+                slot: slot_name(bank, locator),
                 capacity_bytes: r.capacity.filter(|&c| c > 0),
                 kind: parse::memory_type(r.smbios_memory_type, r.memory_type).map(Into::into),
                 rated_mts: r.speed.filter(|&v| v > 0),

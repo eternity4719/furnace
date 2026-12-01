@@ -281,12 +281,31 @@ export interface AppInfo {
   data_dir: string | null;
 }
 
+/** 一个设备的名称和序列号 */
+export interface NamedSerial {
+  name: string | null;
+  serial: string | null;
+}
+
+/** 序列号。故意和 HardwareInfo 分开:配置单、分享图、历史、导出都只用 HardwareInfo,带不进序列号 */
+export interface Serials {
+  /** 整机序列号(品牌机查保修用);组装机多半没有 */
+  computer: string | null;
+  motherboard: string | null;
+  disks: NamedSerial[];
+  memory: NamedSerial[];
+  displays: NamedSerial[];
+  errors: CollectError[];
+}
+
 // ---------------------------------------------------------------- 命令
 
 export const api = {
   getHardwareInfo: () => invoke<HardwareInfo>("get_hardware_info"),
   /** 一键复制用的纯文本配置单 */
   hardwareText: (info: HardwareInfo) => invoke<string>("hardware_text", { info }),
+  /** 序列号:详情页点"显示序列号"才读,不进复制、分享图、历史和导出 */
+  getSerials: () => invoke<Serials>("get_serials"),
   listDisks: () => invoke<Volume[]>("list_disks_for_bench"),
   listGpus: () => invoke<GpuAdapter[]>("list_gpus_for_bench"),
   /** 跑分前提示(没插电、后台占用高),约 0.5 秒 */

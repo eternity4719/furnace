@@ -1,7 +1,16 @@
-import { useMemo, useRef, useState } from "react";
-import type { HardwareInfo } from "../lib/api";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import type { HardwareInfo, Serials } from "../lib/api";
+import { api } from "../lib/api";
 import { copyText } from "../lib/clipboard";
-import { buildSections, rowCopyText, type Row, type Section, type SectionKey } from "../lib/hardwareRows";
+import { errText } from "../lib/format";
+import {
+  buildSections,
+  rowCopyText,
+  serialSection,
+  type Row,
+  type Section,
+  type SectionKey,
+} from "../lib/hardwareRows";
 import CopyAllButton from "../components/CopyAllButton";
 import DriverButton from "../components/DriverButton";
 import { IconAlert, IconCheck, IconCopy } from "../components/Icons";
@@ -15,7 +24,54 @@ interface Props {
 
 /** 配置详情:所有分类从上往下排在一页里,左边分类点了跳过去,滚动时跟着高亮 */
 export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
-  const sections = useMemo(() => (info ? buildSections(info) : []), [info]);
+  const toast = useToast();
+  // 序列号点了才读;"隐藏"只是收起来,再点显示不用重读
+  const [serials, setSerials] = useState<Serials | null>(null);
+  const [showSerials, setShowSerials] = useState(false);
+  const [loadingSerials, setLoadingSerials] = useState(false);
+  const sections = useMemo(
+    () => (info ? [...buildSections(info), serialSection(showSerials ? serials : null)] : []),
+    [info, serials, showSerials],
+  );
+
+  async function revealSerials() {
+    if (serials) {
+      setShowSerials(true);
+      return;
+    }
+    setLoadingSerials(true);
+    try {
+      setSerials(await api.getSerials());
+      setShowSerials(true);
+    } catch (e) {
+      toast({ text: `读取序列号失败:${errText(e)}`, tone: "error" });
+    } finally {
+      setLoadingSerials(false);
+    }
+  }
+
+  // 序列号一节的标题右侧按钮和没显示时的说明
+  const serialAction = showSerials ? (
+    <button className="text-[13px] font-normal text-ash-400 hover:text-ember" onClick={() => setShowSerials(false)}>
+      隐藏
+    </button>
+  ) : null;
+  const serialNote = showSerials ? null : (
+    <div className="flex items-center gap-4 rounded border border-ash-800 bg-ash-900 px-4 py-3">
+      <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-ash-400">
+        整机、主板、硬盘、内存、显示器的序列号,查保修、二手验机对照机身标签时用。
+        <br />
+        只在这里显示,不会进一键复制、分享图、历史记录和导出文件。
+      </div>
+      <button
+        className="shrink-0 rounded border border-ash-700 px-3 py-1.5 text-[13px] text-ink transition-colors hover:border-ember hover:text-ember disabled:opacity-50"
+        onClick={revealSerials}
+        disabled={loadingSerials}
+      >
+        {loadingSerials ? "正在读取…" : "显示序列号"}
+      </button>
+    </div>
+  );
   const [active, setActive] = useState<SectionKey | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<SectionKey, HTMLElement>());
@@ -85,7 +141,7 @@ export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
               />
               {s.title}
               {s.errors.length > 0 && <span className="ml-auto h-2 w-2 rounded-full bg-fail" title="读取失败" />}
-              {s.groups.length > 1 && s.errors.length === 0 && (
+              {s.groups.length > 1 && s.errors.length === 0 && countOf(s.key, s.groups.length) != null && (
                 <span className="num ml-auto text-xs text-hint">{countOf(s.key, s.groups.length)}</span>
               )}
             </button>
@@ -111,6 +167,8 @@ export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
             <SectionBlock
               key={s.key}
               section={s}
+              action={s.key === "serial" ? serialAction : null}
+              note={s.key === "serial" ? serialNote : null}
               refCb={(el) => {
                 if (el) refs.current.set(s.key, el);
                 else refs.current.delete(s.key);
@@ -123,13 +181,27 @@ export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
   );
 }
 
-function SectionBlock({ section: s, refCb }: { section: Section; refCb: (el: HTMLElement | null) => void }) {
+function SectionBlock({
+  section: s,
+  refCb,
+  action,
+  note,
+}: {
+  section: Section;
+  refCb: (el: HTMLElement | null) => void;
+  /** 标题右侧的按钮 */
+  action?: ReactNode;
+  /** 标题下、条目上的说明 */
+  note?: ReactNode;
+}) {
   return (
     <section ref={refCb} className="mb-5">
       <h3 className="mb-2 flex items-center gap-2 text-[16px] font-semibold">
         <span className="h-4 w-[3px] rounded bg-ember" />
         {s.title}
+        {action && <span className="ml-auto">{action}</span>}
       </h3>
+      {note}
       {s.errors.length > 0 && (
         <div className="mb-2 flex items-start gap-2 rounded border border-fail/50 bg-fail/10 px-3 py-2">
           <IconAlert className="mt-0.5 h-4 w-4 shrink-0 text-fail" />
@@ -169,8 +241,9 @@ function SectionBlock({ section: s, refCb }: { section: Section; refCb: (el: HTM
   );
 }
 
-/** 内存分组里第一组是总览,不算条数 */
-function countOf(key: SectionKey, groups: number): number {
+/** 目录里分类名后面的个数。内存分组里第一组是总览,不算条数;序列号是各种设备混在一起,不标个数 */
+function countOf(key: SectionKey, groups: number): number | null {
+  if (key === "serial") return null;
   return key === "memory" ? groups - 1 : groups;
 }
 

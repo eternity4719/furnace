@@ -13,6 +13,11 @@ use windows::core::{HSTRING, PCWSTR};
 const EDD_GET_DEVICE_INTERFACE_NAME: u32 = 1;
 
 pub fn collect() -> SectionResult<Vec<Display>> {
+    Ok(monitors().into_iter().map(|(d, _)| d).collect())
+}
+
+/// 接在桌面上的显示器,连同解析出的 EDID(序列号要用,见 serial.rs)。主显示器排第一
+pub(super) fn monitors() -> Vec<(Display, Option<parse::EdidInfo>)> {
     let mut out = Vec::new();
     for i in 0.. {
         let mut adapter = DISPLAY_DEVICEW {
@@ -57,7 +62,7 @@ pub fn collect() -> SectionResult<Vec<Display>> {
             .then(|| parse::clean(&util::wide(&monitor.DeviceString)))
             .flatten();
 
-        out.push(Display {
+        let display = Display {
             name: edid.as_ref().and_then(|e| e.name.clone()).or(fallback_name),
             manufacturer: edid.as_ref().and_then(|e| e.manufacturer.clone()),
             width: has_mode.then_some(mode.dmPelsWidth).filter(|&v| v > 0),
@@ -68,9 +73,10 @@ pub fn collect() -> SectionResult<Vec<Display>> {
                 .filter(|&v| v > 1),
             diagonal_inch: edid.as_ref().and_then(|e| e.diagonal_inch),
             primary: adapter.StateFlags.contains(DISPLAY_DEVICE_PRIMARY_DEVICE),
-        });
+        };
+        out.push((display, edid));
     }
     // 主显示器排第一
-    out.sort_by_key(|d| !d.primary);
-    Ok(out)
+    out.sort_by_key(|(d, _)| !d.primary);
+    out
 }

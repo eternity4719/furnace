@@ -38,6 +38,39 @@ pub fn clean_opt(s: Option<String>) -> Option<String> {
     s.as_deref().and_then(clean)
 }
 
+/// 序列号:在 [`clean`] 之外再挡掉 BIOS 里常见的假序列号
+/// (`System Serial Number`、`Default string`、`0000000000`、`FFFFFFFF` 这类)。
+pub fn serial(s: &str) -> Option<String> {
+    let v = clean(s)?;
+    // 序列号只会是可见 ASCII;读到乱码说明读错了地方,宁可不显示
+    if !v.chars().all(|c| c.is_ascii_graphic() || c == ' ') {
+        return None;
+    }
+    let lower = v.to_ascii_lowercase();
+    let fake = ["serial", "o.e.m", "oem", "default", "filled by", "chassis"]
+        .iter()
+        .any(|w| lower.contains(w));
+    // 全是同一个字符(000000、FFFF、....)或太短的都不是真的
+    let mut chars = v.chars().filter(|c| !c.is_whitespace());
+    let first = chars.next();
+    let same = first.is_some_and(|f| chars.all(|c| c == f));
+    (!fake && !same && v.len() >= 4).then_some(v)
+}
+
+/// NVMe 的 EUI-64 编号(`0025_3851_4150_1234.`):WMI 拿它当硬盘序列号,但不是标签上印的那串
+pub fn is_eui64(s: &str) -> bool {
+    let groups: Vec<&str> = s.trim_end_matches('.').split('_').collect();
+    groups.len() >= 4
+        && groups
+            .iter()
+            .all(|g| g.len() == 4 && g.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// `Option<String>` 版本的 [`serial`]。
+pub fn serial_opt(s: Option<String>) -> Option<String> {
+    s.as_deref().and_then(serial)
+}
+
 /// CPU 厂商:WMI 和 CPUID 给的都是 `AuthenticAMD` / `GenuineIntel` 这种。
 pub fn cpu_vendor(raw: &str) -> Option<String> {
     let v = clean(raw)?;
@@ -363,6 +396,8 @@ pub struct EdidInfo {
     pub name: Option<String>,
     /// 对角线英寸,保留一位小数
     pub diagonal_inch: Option<f32>,
+    /// 序列号:描述符 0xFF 的文本;没有就取基本块第 12~15 字节的数字序列号
+    pub serial: Option<String>,
 }
 
 /// 解析 EDID 基本块(前 128 字节)。头不对返回 `None`。
@@ -385,6 +420,7 @@ pub fn parse_edid(edid: &[u8]) -> Option<EdidInfo> {
     // 四个 18 字节描述符:像素时钟非零的是详细时序(带毫米级尺寸),否则看标签
     let mut name = None;
     let mut fallback_name = None;
+    let mut serial_text = None;
     let mut size_mm: Option<(u32, u32)> = None;
     for i in 0..4 {
         let d = &edid[54 + i * 18..54 + (i + 1) * 18];
@@ -398,6 +434,8 @@ pub fn parse_edid(edid: &[u8]) -> Option<EdidInfo> {
             }
         } else if d[3] == 0xFC {
             name = descriptor_text(d);
+        } else if d[3] == 0xFF {
+            serial_text = descriptor_text(d).as_deref().and_then(serial);
         } else if d[3] == 0xFE {
             // 有多个 0xFE 时通常第一个是厂商、最后一个是面板型号(如 `B140HAN04.0`)
             fallback_name = descriptor_text(d).or(fallback_name);
@@ -414,10 +452,16 @@ pub fn parse_edid(edid: &[u8]) -> Option<EdidInfo> {
         ((mm / 25.4 * 10.0).round() / 10.0) as f32
     });
 
+    // 很多显示器不写 0xFF 文本,只在基本块里放一个 32 位数字(0 和 01010101 是没填)
+    let number = u32::from_le_bytes([edid[12], edid[13], edid[14], edid[15]]);
+    let serial =
+        serial_text.or_else(|| (number != 0 && number != 0x0101_0101).then(|| number.to_string()));
+
     Some(EdidInfo {
         manufacturer: letters,
         name,
         diagonal_inch,
+        serial,
     })
 }
 
@@ -812,6 +856,48 @@ mod tests {
         e[95..108].copy_from_slice(b"LM270WQ1\n    ");
         let info = parse_edid(&e).unwrap();
         assert_eq!(info.name.as_deref(), Some("LG ULTRAGEAR"));
+    }
+
+    #[test]
+    fn edid_序列号() {
+        // 样例里没填:基本块数字是 0,没有 0xFF 描述符
+        assert_eq!(parse_edid(&sample_edid()).unwrap().serial, None);
+        // 只有数字序列号
+        let mut e = sample_edid();
+        e[12..16].copy_from_slice(&123456u32.to_le_bytes());
+        assert_eq!(parse_edid(&e).unwrap().serial.as_deref(), Some("123456"));
+        // 0xFF 文本优先
+        e[90..95].copy_from_slice(&[0, 0, 0, 0xFF, 0]);
+        e[95..108].copy_from_slice(b"304NTQDAB123\n");
+        assert_eq!(
+            parse_edid(&e).unwrap().serial.as_deref(),
+            Some("304NTQDAB123")
+        );
+    }
+
+    #[test]
+    fn 假序列号() {
+        for fake in [
+            "System Serial Number",
+            "Default string",
+            "To be filled by O.E.M.",
+            "0000000000",
+            "FFFFFFFF",
+            "  ",
+            "123",
+            "Chassis Serial Number",
+        ] {
+            assert_eq!(serial(fake), None, "{fake}");
+        }
+        assert_eq!(
+            serial(" S6B0NJ0W123456X ").as_deref(),
+            Some("S6B0NJ0W123456X")
+        );
+        assert_eq!(serial("PF3ABCDE").as_deref(), Some("PF3ABCDE"));
+        assert!(is_eui64("0025_3851_4150_1234."));
+        assert!(is_eui64("0025_3851_4150_1234_0000_0000_0000_0001."));
+        assert!(!is_eui64("S6B0NJ0W123456X"));
+        assert!(!is_eui64("WD_BLACK"));
     }
 
     #[test]

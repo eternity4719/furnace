@@ -1,5 +1,5 @@
 //! 硬盘:`ROOT\Microsoft\Windows\Storage` 的 `MSFT_PhysicalDisk`,再用 `MSFT_Partition`
-//! 查出每块盘上有哪些盘符,温度走存储 IOCTL(见 sensors.rs)。不取序列号。
+//! 查出每块盘上有哪些盘符,温度走存储 IOCTL(见 sensors.rs)。序列号不在这里读(见 serial.rs)。
 
 use super::{SectionResult, util};
 use crate::{Disk, parse};

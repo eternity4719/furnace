@@ -1,4 +1,4 @@
-//! 主板与 BIOS:`Win32_BaseBoard`、`Win32_BIOS`。不查序列号。
+//! 主板与 BIOS:`Win32_BaseBoard`、`Win32_BIOS`。序列号不在这里读(见 serial.rs)。
 
 use super::{SectionResult, util};
 use crate::{Motherboard, parse};

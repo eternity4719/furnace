@@ -11,6 +11,7 @@ mod memory;
 mod os;
 mod power;
 pub(crate) mod sensors;
+pub(crate) mod serial;
 mod util;
 
 use crate::{CollectError, HardwareInfo};

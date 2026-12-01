@@ -16,6 +16,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_hardware_info,
             commands::hardware_text,
+            commands::get_serials,
             commands::list_disks_for_bench,
             commands::list_gpus_for_bench,
             commands::precheck,

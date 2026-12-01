@@ -1,4 +1,4 @@
-//! 整机型号、网卡、声卡。都走 WMI,不采集 MAC 地址和序列号。
+//! 整机型号、网卡、声卡。都走 WMI,不采集 MAC 地址;序列号不在这里读(见 serial.rs)。
 
 use super::{SectionResult, util};
 use crate::{AudioDevice, Computer, NetAdapter, parse};
