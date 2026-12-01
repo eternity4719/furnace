@@ -182,14 +182,18 @@ fn summarize(samples: &[Tagged], base_mhz: Option<u32>) -> SensorReport {
     let disk_max_c = disk_hottest.map(|(c, _)| c);
 
     let mut alerts = Vec::new();
+    // 连着两个读数都低才算降频:只低一下多半是后台程序抢了一下,或多核测试每轮之间线程在收尾
+    let throttled = cpu
+        .windows(2)
+        .any(|w| w[0] < THROTTLE_PERCENT && w[1] < THROTTLE_PERCENT);
     if let Some(min) = cpu_min_percent
-        && min < THROTTLE_PERCENT
+        && throttled
     {
         let at = base_mhz
             .map(|b| format!("(约 {:.2} GHz)", min / 100.0 * b as f64 / 1000.0))
             .unwrap_or_default();
         alerts.push(format!(
-            "处理器满载时实际频率一度只有基础频率的 {min:.0}%{at},在降频。\
+            "处理器满载时实际频率持续低于基础频率,最低只有 {min:.0}%{at},在降频。\
              常见原因是散热不够或供电受限:笔记本插上电源、电源模式改成最佳性能;台式机检查散热器和机箱风道"
         ));
     }
@@ -262,6 +266,7 @@ mod tests {
         let samples = vec![
             tag(Category::Cpu, true, cpu(100.0)),
             tag(Category::Cpu, true, cpu(70.0)),
+            tag(Category::Cpu, true, cpu(75.0)),
             tag(Category::Disk, false, hot(None, Some(72.0))),
             tag(Category::Gpu, false, hot(Some(88.0), Some(90.0))),
         ];
@@ -272,6 +277,20 @@ mod tests {
         assert_eq!(r.gpu_max_c, Some(88.0));
         assert_eq!(r.alerts.len(), 3);
         assert!(r.alerts[0].contains("2.80 GHz"), "{}", r.alerts[0]);
+    }
+
+    #[test]
+    fn 频率只低一下不算降频() {
+        let samples = vec![
+            tag(Category::Cpu, true, cpu(110.0)),
+            tag(Category::Cpu, true, cpu(110.0)),
+            tag(Category::Cpu, true, cpu(60.0)),
+            tag(Category::Cpu, true, cpu(110.0)),
+        ];
+        let r = summarize(&samples, Some(4000));
+        // 最低值照记,但不提示
+        assert_eq!(r.cpu_min_percent, Some(60.0));
+        assert!(r.alerts.is_empty());
     }
 
     #[test]
