@@ -143,9 +143,20 @@ pub fn to_text(info: &HardwareInfo) -> String {
         } else {
             format!("({})", d.letters.join(" "))
         };
+        // 已用空间:读到才写(没分盘符的盘读不到)
+        let used = d
+            .used_space()
+            .map(|(used, total)| {
+                format!(
+                    " · 已用 {} / {}",
+                    format_decimal(used),
+                    format_decimal(total)
+                )
+            })
+            .unwrap_or_default();
         let _ = writeln!(
             o,
-            "  {}{letters}:{} · {} · {} · {}{}",
+            "  {}{letters}:{} · {} · {} · {}{used}{}",
             or_unknown(d.model.clone()),
             or_unknown(d.size_bytes.map(format_decimal)),
             or_unknown(d.media.clone()),

@@ -12,7 +12,7 @@ mod os;
 mod power;
 pub(crate) mod sensors;
 pub(crate) mod serial;
-mod util;
+pub(crate) mod util;
 
 use crate::{CollectError, HardwareInfo};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};

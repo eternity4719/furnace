@@ -90,6 +90,19 @@ export function fmtResolution(w: number | null, h: number | null): string | null
   return w != null && h != null ? `${w}×${h}` : null;
 }
 
+/** 硬盘所有分区加起来的(已用, 总共);一个分区都没读到返回 null。和后端 Disk::used_space 同口径 */
+export function diskUsage(parts: { total_bytes: number; free_bytes: number }[]): [number, number] | null {
+  if (parts.length === 0) return null;
+  const total = parts.reduce((s, p) => s + p.total_bytes, 0);
+  const free = parts.reduce((s, p) => s + p.free_bytes, 0);
+  return [Math.max(0, total - free), total];
+}
+
+/** 占比,取整:`56%` */
+export function fmtPercent(part: number, whole: number): string {
+  return whole > 0 ? `${Math.round((part / whole) * 100)}%` : UNKNOWN;
+}
+
 /** 温度取整:`45 °C` */
 export function fmtTemp(v: number): string {
   if (bad(v)) return UNKNOWN;

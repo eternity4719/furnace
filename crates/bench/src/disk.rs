@@ -95,8 +95,8 @@ mod imp {
     use windows::Win32::Storage::FileSystem::{
         CREATE_ALWAYS, CreateFileW, FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_NO_BUFFERING,
         FILE_FLAG_WRITE_THROUGH, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives,
-        GetVolumeInformationW, OPEN_EXISTING, ReadFile, WriteFile,
+        FILE_SHARE_WRITE, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, OPEN_EXISTING,
+        ReadFile, WriteFile,
     };
     use windows::Win32::System::IO::OVERLAPPED;
     use windows::core::HSTRING;
@@ -132,7 +132,7 @@ mod imp {
             if unsafe { GetDriveTypeW(&root_h) } != DRIVE_FIXED {
                 continue;
             }
-            let Some((free, total)) = free_space(Path::new(&root)) else {
+            let Some((free, total)) = hwinfo::disk_space(Path::new(&root)) else {
                 continue;
             };
             let mut label = [0u16; 261];
@@ -155,14 +155,6 @@ mod imp {
     fn wide(buf: &[u16]) -> String {
         let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
         String::from_utf16_lossy(&buf[..len])
-    }
-
-    fn free_space(dir: &Path) -> Option<(u64, u64)> {
-        let mut free = 0u64;
-        let mut total = 0u64;
-        let path = HSTRING::from(dir.as_os_str());
-        unsafe { GetDiskFreeSpaceExW(&path, Some(&mut free), Some(&mut total), None) }.ok()?;
-        Some((free, total))
     }
 
     /// 实际放测试文件的地方
@@ -423,7 +415,7 @@ mod imp {
             Abort::Failed(reason)
         };
 
-        if let Some((free, _)) = free_space(&loc.dir)
+        if let Some((free, _)) = hwinfo::disk_space(&loc.dir)
             && free < size + MARGIN
         {
             return Err(give_up(format!(

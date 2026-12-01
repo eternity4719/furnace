@@ -12,6 +12,7 @@ mod text;
 mod win;
 
 pub use model::*;
+use std::path::Path;
 pub use text::to_text;
 
 /// 当前本地时间 `YYYY-MM-DD HH:MM:SS`(非 Windows 返回空串)。
@@ -41,6 +42,19 @@ pub fn collect() -> HardwareInfo {
             }],
             ..Default::default()
         }
+    }
+}
+
+/// 某个目录所在分区的(剩余, 总共)字节数;读不到返回 None
+pub fn disk_space(dir: &Path) -> Option<(u64, u64)> {
+    #[cfg(windows)]
+    {
+        win::util::disk_space(dir)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        None
     }
 }
 

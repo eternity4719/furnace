@@ -12,6 +12,8 @@ import {
   fmtMbps,
   fmtMhz,
   fmtMts,
+  diskUsage,
+  fmtPercent,
   fmtResolution,
   fmtTemp,
   fmtVram,
@@ -173,19 +175,32 @@ export function buildSections(info: HardwareInfo): Section[] {
       title: "硬盘",
       errors: errorsOf("硬盘"),
       empty: info.disks.length === 0 ? "没有读到硬盘" : undefined,
-      groups: info.disks.map((d) => ({
-        title: orUnknown(d.model),
-        badge: d.letters.length > 0 ? d.letters.join(" ") : undefined,
-        rows: [
-          row("型号", d.model),
-          row("容量", mapOr(d.size_bytes, fmtDecimal)),
-          row("类型", d.media),
-          row("接口", d.bus),
-          row("健康", d.health),
-          row("当前温度", mapOr(d.temperature_c, fmtTemp)),
-          row("分区", d.letters.length > 0 ? d.letters.join(" ") : null),
-        ],
-      })),
+      groups: info.disks.map((d) => {
+        const used = diskUsage(d.partitions);
+        // 每个分区一行:C:  已用 296 GB / 540 GB(55%)
+        const parts = d.partitions.map((p) => {
+          const u = p.total_bytes - p.free_bytes;
+          return `${p.letter}  已用 ${fmtDecimal(u)} / ${fmtDecimal(p.total_bytes)}(${fmtPercent(u, p.total_bytes)})`;
+        });
+        return {
+          title: orUnknown(d.model),
+          badge: d.letters.length > 0 ? d.letters.join(" ") : undefined,
+          rows: [
+            row("型号", d.model),
+            row("容量", mapOr(d.size_bytes, fmtDecimal)),
+            row("类型", d.media),
+            row("接口", d.bus),
+            row("健康", d.health),
+            row("当前温度", mapOr(d.temperature_c, fmtTemp)),
+            row(
+              "已用空间",
+              used ? `${fmtDecimal(used[0])} / ${fmtDecimal(used[1])}(${fmtPercent(used[0], used[1])})` : null,
+            ),
+            // 有空间数据就按分区逐行写,读不到空间的老盘符照旧只列盘符
+            row("分区", parts.length > 0 ? parts.join("\n") : d.letters.length > 0 ? d.letters.join(" ") : null),
+          ],
+        };
+      }),
     },
     {
       key: "display",
@@ -292,8 +307,9 @@ export const SERIAL_TITLE = "序列号";
 export function serialSection(s: Serials | null): Section {
   if (s == null) return { key: "serial", title: SERIAL_TITLE, groups: [], errors: [] };
   const one = (title: string, serial: string | null): Group => ({ title, rows: [row("序列号", serial)] });
+  // 标题前面写上是什么设备:光一个"P0 CHANNEL A / DIMM 1"看不出是内存
   const list = (kind: string, items: NamedSerial[]) =>
-    items.map((d, i) => one(d.name ?? `${kind} ${i + 1}`, d.serial));
+    items.map((d, i) => one(`${kind} · ${d.name ?? `第 ${i + 1} 个`}`, d.serial));
   return {
     key: "serial",
     title: SERIAL_TITLE,

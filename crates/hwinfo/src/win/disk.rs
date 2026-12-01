@@ -1,9 +1,10 @@
 //! 硬盘:`ROOT\Microsoft\Windows\Storage` 的 `MSFT_PhysicalDisk`,再用 `MSFT_Partition`
-//! 查出每块盘上有哪些盘符,温度走存储 IOCTL(见 sensors.rs)。序列号不在这里读(见 serial.rs)。
+//! 查出每块盘上有哪些盘符和各分区用了多少,温度走存储 IOCTL(见 sensors.rs)。序列号不在这里读(见 serial.rs)。
 
 use super::{SectionResult, util};
-use crate::{Disk, parse};
+use crate::{Disk, PartitionSpace, parse};
 use serde::Deserialize;
+use std::path::Path;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -48,6 +49,17 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 .map(|c| format!("{}:", c.to_ascii_uppercase()))
                 .collect();
             letters.sort();
+            let partitions = letters
+                .iter()
+                .filter_map(|l| {
+                    let (free, total) = util::disk_space(Path::new(&format!("{l}\\")))?;
+                    Some(PartitionSpace {
+                        letter: l.clone(),
+                        total_bytes: total,
+                        free_bytes: free,
+                    })
+                })
+                .collect();
             let disk = Disk {
                 model: parse::clean_opt(r.friendly_name).or_else(|| parse::clean_opt(r.model)),
                 size_bytes: r.size.filter(|&s| s > 0),
@@ -56,6 +68,7 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 health: parse::disk_health(r.health_status).map(Into::into),
                 letters,
                 temperature_c: number.and_then(super::sensors::disk_temperature),
+                partitions,
             };
             (number, disk)
         })

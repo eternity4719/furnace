@@ -144,6 +144,30 @@ pub struct Disk {
     /// 采集时的温度(°C);有的 U 盘、移动硬盘读不到
     #[serde(default)]
     pub temperature_c: Option<f32>,
+    /// 每个分区的空间(和 `letters` 一一对应,读不到空间的分区不列)
+    #[serde(default)]
+    pub partitions: Vec<PartitionSpace>,
+}
+
+impl Disk {
+    /// 所有分区加起来的(已用, 总共)字节数;一个分区都没读到返回 None
+    pub fn used_space(&self) -> Option<(u64, u64)> {
+        if self.partitions.is_empty() {
+            return None;
+        }
+        let total: u64 = self.partitions.iter().map(|p| p.total_bytes).sum();
+        let free: u64 = self.partitions.iter().map(|p| p.free_bytes).sum();
+        Some((total.saturating_sub(free), total))
+    }
+}
+
+/// 一个分区的总空间和剩余空间
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct PartitionSpace {
+    /// 如 `C:`
+    pub letter: String,
+    pub total_bytes: u64,
+    pub free_bytes: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

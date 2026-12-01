@@ -8,6 +8,8 @@ import {
   fmtInch,
   fmtLink,
   fmtMhz,
+  diskUsage,
+  fmtPercent,
   fmtResolution,
   fmtTemp,
   fmtVram,
@@ -135,15 +137,20 @@ export function buildOverview(info: HardwareInfo): OverviewRow[] {
     driverVendor: driverVendor(g),
   }));
 
-  listRows("disk", "硬盘", info.disks, (d) => ({
-    main: orUnknown(d.model),
-    params: [
-      d.size_bytes != null ? fmtDecimal(d.size_bytes) : `容量${UNKNOWN}`,
-      orUnknown(join([d.bus, d.media])),
-      orUnknown(d.health),
-      ...(d.temperature_c != null ? [`当前 ${fmtTemp(d.temperature_c)}`] : []),
-    ],
-  }));
+  listRows("disk", "硬盘", info.disks, (d) => {
+    const used = diskUsage(d.partitions);
+    return {
+      main: orUnknown(d.model),
+      params: [
+        d.size_bytes != null ? fmtDecimal(d.size_bytes) : `容量${UNKNOWN}`,
+        orUnknown(join([d.bus, d.media])),
+        orUnknown(d.health),
+        // 没有盘符的盘(没分区、被隐藏)读不到,不写
+        ...(used ? [`已用 ${fmtDecimal(used[0])}(${fmtPercent(used[0], used[1])})`] : []),
+        ...(d.temperature_c != null ? [`当前 ${fmtTemp(d.temperature_c)}`] : []),
+      ],
+    };
+  });
 
   listRows("display", "显示器", info.displays, (d) => ({
     main: orUnknown(d.name),

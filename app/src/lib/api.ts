@@ -76,6 +76,15 @@ export interface Disk {
   letters: string[];
   /** 采集时的温度(°C);有的 U 盘、移动硬盘读不到 */
   temperature_c: number | null;
+  /** 每个分区的空间(没有盘符的分区不列) */
+  partitions: PartitionSpace[];
+}
+
+export interface PartitionSpace {
+  /** 如 "C:" */
+  letter: string;
+  total_bytes: number;
+  free_bytes: number;
 }
 
 export interface Display {

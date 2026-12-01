@@ -1,6 +1,8 @@
 //! 注册表、宽字符、WMI 连接等公用小件。
 
+use std::path::Path;
 use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, REG_ROUTINE_FLAGS, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD,
     RRF_RT_REG_SZ, RegGetValueW,
@@ -8,6 +10,15 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::HSTRING;
 use wmi::WMIConnection;
+
+/// 某个目录所在分区的(剩余, 总共)字节数
+pub fn disk_space(dir: &Path) -> Option<(u64, u64)> {
+    let mut free = 0u64;
+    let mut total = 0u64;
+    let path = HSTRING::from(dir.as_os_str());
+    unsafe { GetDiskFreeSpaceExW(&path, Some(&mut free), Some(&mut total), None) }.ok()?;
+    Some((free, total))
+}
 
 /// 打开某个命名空间的 WMI 连接,错误转成中文说明。
 pub fn wmi(namespace: &str) -> Result<WMIConnection, String> {
