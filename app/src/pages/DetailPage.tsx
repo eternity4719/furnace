@@ -97,10 +97,13 @@ export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
       if (!visible) setActive(sections[sections.length - 1]?.key ?? null);
       return;
     }
+    // 看视口顶部往下一小段的那条线压在哪一节上:上一节只剩一截尾巴时就算到下一节
+    // (原来要等下一节标题顶到最上面才换,显卡只剩尾部、硬盘占了大半屏时还亮着显卡)
+    const line = box.scrollTop + Math.min(box.clientHeight * 0.25, 80);
     let hit = sections[0]?.key ?? null;
     for (const s of sections) {
       const el = refs.current.get(s.key);
-      if (el && el.offsetTop <= box.scrollTop + 24) hit = s.key;
+      if (el && el.offsetTop <= line) hit = s.key;
     }
     setActive(hit);
   }
