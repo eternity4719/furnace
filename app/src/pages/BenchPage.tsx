@@ -1,11 +1,11 @@
-// 跑分中:界面只在收到进度事件时更新,没有任何循环动画(会占 CPU/GPU,影响跑分结果)。
+// 跑分中:界面只在收到进度事件、每秒一次的频率温度读数时更新,没有任何循环动画(会占 CPU/GPU,影响跑分结果)。
 // 唯一的定时器是每秒刷一次"已用时间"的数字。
 
 import { useEffect, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import type { BenchOptions, BenchRecord, Category, Progress, SubResult } from "../lib/api";
-import { CATEGORY_NAMES, api, onBenchDone, onBenchProgress } from "../lib/api";
-import { errText, fmtClock, fmtNumber } from "../lib/format";
+import type { BenchOptions, BenchRecord, Category, Progress, SensorSample, SubResult } from "../lib/api";
+import { CATEGORY_NAMES, api, onBenchDone, onBenchProgress, onBenchSensors } from "../lib/api";
+import { errText, fmtClock, fmtMhz, fmtNumber, fmtTemp } from "../lib/format";
 import { heatAt, progressHeat } from "../lib/heat";
 import { IconAlert } from "../components/Icons";
 import { useToast } from "../components/Toast";
@@ -31,6 +31,39 @@ interface Props {
 // StrictMode 开发模式下 effect 会跑两遍,用它挡住第二次 start
 const started = new Set<number>();
 
+/** 一项读数:读不到写"读不到",偏高变成提示色 */
+function Reading({ label, value, hot, title }: { label: string; value: string | null; hot: boolean; title?: string }) {
+  return (
+    <span className="whitespace-nowrap" title={title}>
+      <span className="text-hint">{label} </span>
+      {value == null ? (
+        <span className="text-hint">读不到</span>
+      ) : (
+        <span className={`num font-semibold ${hot ? "text-warn" : "text-ink"}`}>{value}</span>
+      )}
+    </span>
+  );
+}
+
+/** 实时频率和温度 */
+function SensorStrip({ s }: { s: SensorSample }) {
+  const pct = s.cpu_percent != null ? `${Math.round(s.cpu_percent)}%` : null;
+  const cpu = s.cpu_mhz != null ? `${fmtMhz(s.cpu_mhz)}(${pct})` : pct;
+  return (
+    <div className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-[13px]">
+      <Reading
+        label="处理器实际频率"
+        value={cpu}
+        hot={s.cpu_low}
+        title="括号里是相对基础频率的百分比,睿频时超过 100%。多核满载时掉到基础频率以下,多半是过热或供电受限在降频"
+      />
+      <Reading label="显卡温度" value={s.gpu_c != null ? fmtTemp(s.gpu_c) : null} hot={s.gpu_hot} />
+      <Reading label="硬盘温度" value={s.disk_c != null ? fmtTemp(s.disk_c) : null} hot={s.disk_hot} />
+      <span className="text-xs text-hint">处理器温度要装驱动才能读,炉大师不读;满载频率没掉就是没过热</span>
+    </div>
+  );
+}
+
 interface Done {
   category: Category;
   sub: SubResult;
@@ -40,6 +73,7 @@ export default function BenchPage(props: Props) {
   const { options, token, resume, startedAt, onFinished, onCancelled, onFailed, onLost, onExit } = props;
   const toast = useToast();
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [sensor, setSensor] = useState<SensorSample | null>(null);
   const [done, setDone] = useState<Done[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -60,13 +94,14 @@ export default function BenchPage(props: Props) {
       setFailed(msg);
       cbs.current.onFailed();
     };
-    // 两个监听分别注册:一个失败时把另一个已经挂上的注销掉,不留泄漏
+    // 几个监听分别注册:一个失败时把其余已经挂上的注销掉,不留泄漏
     Promise.allSettled([
       onBenchProgress((p) => {
         setProgress(p);
         const sub = p.finished;
         if (sub) setDone((d) => [...d, { category: p.category, sub }]);
       }),
+      onBenchSensors(setSensor),
       onBenchDone((d) => {
         gotDone = true;
         if (d.status === "finished") cbs.current.onFinished(d.record, d.save_error);
@@ -202,6 +237,9 @@ export default function BenchPage(props: Props) {
           );
         })}
       </ol>
+
+      {/* 实时频率和温度;第一条读数(开始后约 1 秒)到了才出现 */}
+      {sensor && !failed && <SensorStrip s={sensor} />}
 
       {failed && (
         <div className="mt-4 flex items-start gap-3 rounded border border-fail/40 bg-fail/5 px-4 py-3">

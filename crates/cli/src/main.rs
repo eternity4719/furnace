@@ -1,5 +1,6 @@
 //! 炉大师命令行工具:`furnace-cli info` / `furnace-cli bench`。
 
+use bench::monitor::{Monitor, SensorReport};
 use bench::{BenchOptions, CancelToken, Category, CategoryResult};
 use std::io::Write;
 use std::process::ExitCode;
@@ -112,7 +113,10 @@ fn bench_cmd(args: &[String]) -> ExitCode {
     }
     // 进度行原地刷新:新内容比上一行短时补空格盖掉残字,宽度按终端显示宽度算(中文占两格)
     let mut last_width = 0usize;
+    let base_mhz = hwinfo::collect().cpu.and_then(|c| c.base_mhz);
+    let monitor = Monitor::start(&opts, base_mhz, |_| {});
     let result = bench::run(&opts, &cancel, &mut |p| {
+        monitor.track(&p);
         let line = match &p.finished {
             Some(s) => format!("  {:<22} {:>12.2} {}", s.name, s.value, s.unit),
             None => format!("[{:>3.0}%] {}", p.fraction * 100.0, p.stage),
@@ -129,6 +133,7 @@ fn bench_cmd(args: &[String]) -> ExitCode {
         let _ = std::io::stderr().flush();
     });
     eprintln!();
+    let sensors = monitor.finish();
 
     let categories = match result {
         Ok(c) => c,
@@ -141,10 +146,12 @@ fn bench_cmd(args: &[String]) -> ExitCode {
         let out = serde_json::json!({
             "bench_version": bench::BENCH_VERSION,
             "categories": categories,
+            "sensors": sensors,
         });
         println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
     } else {
         print_summary(&categories);
+        print_sensors(&sensors);
     }
     ExitCode::SUCCESS
 }
@@ -174,6 +181,32 @@ fn print_summary(categories: &[CategoryResult]) {
                 rounds.join(", ")
             );
         }
+    }
+}
+
+/// 跑分期间的频率和温度;一样都没读到就不打印
+fn print_sensors(s: &SensorReport) {
+    let mut lines = Vec::new();
+    if let (Some(avg), Some(min)) = (s.cpu_avg_percent, s.cpu_min_percent) {
+        lines.push(format!(
+            "  处理器多核满载实际频率:平均 {avg:.0}%,最低 {min:.0}%(相对基础频率)"
+        ));
+    }
+    if let Some(c) = s.gpu_max_c {
+        lines.push(format!("  显卡最高温度:{c:.0} °C"));
+    }
+    if let Some(c) = s.disk_max_c {
+        lines.push(format!("  硬盘最高温度:{c:.0} °C"));
+    }
+    if lines.is_empty() && s.alerts.is_empty() {
+        return;
+    }
+    println!("【频率和温度】");
+    for l in lines {
+        println!("{l}");
+    }
+    for a in &s.alerts {
+        println!("  注意:{a}");
     }
 }
 

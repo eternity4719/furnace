@@ -6,7 +6,7 @@ use super::{SectionResult, util};
 use crate::{Gpu, parse};
 use serde::Deserialize;
 use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
+    CreateDXGIFactory1, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
 };
 
 #[derive(Deserialize)]
@@ -45,13 +45,12 @@ pub fn collect() -> SectionResult<Vec<Gpu>> {
     })
 }
 
-fn from_dxgi(controllers: &[VideoController]) -> SectionResult<Vec<Gpu>> {
+/// DXGI 枚举到的真显卡(跳过软件渲染器):(清洗后的名称, 描述)。
+/// 虚拟显示器会让同一块卡以不同 LUID 再出现一次,去重由调用方按需要做
+pub(super) fn real_adapters() -> SectionResult<Vec<(Option<String>, DXGI_ADAPTER_DESC1)>> {
     let factory: IDXGIFactory1 =
         unsafe { CreateDXGIFactory1() }.map_err(|e| format!("创建 DXGI 工厂失败:{e}"))?;
-
-    let mut gpus = Vec::new();
-    // (厂商, 设备, 子系统, 修订) → 已列出几块
-    let mut seen: Vec<((u32, u32, u32, u32), usize)> = Vec::new();
+    let mut out = Vec::new();
     for i in 0.. {
         let Ok(adapter) = (unsafe { factory.EnumAdapters1(i) }) else {
             break;
@@ -61,10 +60,18 @@ fn from_dxgi(controllers: &[VideoController]) -> SectionResult<Vec<Gpu>> {
         };
         let name = util::wide(&desc.Description);
         let software = desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0;
-        if !parse::is_real_gpu(&name, software) {
-            continue;
+        if parse::is_real_gpu(&name, software) {
+            out.push((parse::clean(&name), desc));
         }
-        let name = parse::clean(&name);
+    }
+    Ok(out)
+}
+
+fn from_dxgi(controllers: &[VideoController]) -> SectionResult<Vec<Gpu>> {
+    let mut gpus = Vec::new();
+    // (厂商, 设备, 子系统, 修订) → 已列出几块
+    let mut seen: Vec<((u32, u32, u32, u32), usize)> = Vec::new();
+    for (name, desc) in real_adapters()? {
         let matched: Vec<&VideoController> = name
             .as_deref()
             .map(|n| matching(controllers, n).collect())
@@ -87,6 +94,7 @@ fn from_dxgi(controllers: &[VideoController]) -> SectionResult<Vec<Gpu>> {
             vram_bytes: Some(desc.DedicatedVideoMemory as u64).filter(|&v| v > 0),
             driver_version,
             driver_date,
+            temperature_c: super::sensors::gpu_temperature(desc.AdapterLuid),
         });
     }
     Ok(gpus)
@@ -113,6 +121,7 @@ fn from_wmi(controllers: &[VideoController]) -> Vec<Gpu> {
                 vram_bytes: None,
                 driver_version,
                 driver_date,
+                temperature_c: None,
             })
         })
         .collect()

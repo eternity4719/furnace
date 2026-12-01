@@ -1,12 +1,54 @@
 import { useState } from "react";
-import type { BenchRecord } from "../lib/api";
+import type { BenchRecord, SensorReport } from "../lib/api";
 import { api } from "../lib/api";
-import { UNKNOWN, errText, fmtDate, fmtDuration } from "../lib/format";
+import { UNKNOWN, errText, fmtDate, fmtDuration, fmtMhz, fmtTemp } from "../lib/format";
 import { BENCH_ORDER, machineRows } from "../lib/metrics";
 import { renderShareImage } from "../lib/shareImage";
 import CategoryBlock from "../components/CategoryBlock";
 import { IconAlert, IconArrowLeft, IconFile, IconImage } from "../components/Icons";
 import { useToast } from "../components/Toast";
+
+/** 跑分时的频率和温度:一样都没读到(比如只测了内存)就不显示 */
+function SensorBlock({ s }: { s: SensorReport }) {
+  // 知道基础频率就写成 4.86 GHz(113%),不知道只写百分比
+  const ghz = (pct: number) => {
+    const p = `${Math.round(pct)}%`;
+    return s.base_mhz != null ? `${fmtMhz((pct / 100) * s.base_mhz)}(${p})` : p;
+  };
+  const items: [string, string][] = [];
+  if (s.cpu_avg_percent != null && s.cpu_min_percent != null) {
+    items.push(["处理器多核满载", `平均 ${ghz(s.cpu_avg_percent)} · 最低 ${ghz(s.cpu_min_percent)}`]);
+  }
+  if (s.gpu_max_c != null) items.push(["显卡最高温度", fmtTemp(s.gpu_max_c)]);
+  if (s.disk_max_c != null) items.push(["硬盘最高温度", fmtTemp(s.disk_max_c)]);
+  if (items.length === 0 && s.alerts.length === 0) return null;
+  return (
+    <section className="rounded-md border border-ash-800 px-4 py-3">
+      <div className="mb-2 text-xs tracking-[0.25em] text-ash-400">跑分时的频率和温度</div>
+      <dl className="flex flex-wrap gap-x-8 gap-y-1.5">
+        {items.map(([k, v]) => (
+          <div key={k} className="flex gap-3">
+            <dt className="text-ash-400">{k}</dt>
+            <dd className="num selectable">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {s.alerts.length > 0 && (
+        <ul className="mt-2.5 space-y-1">
+          {s.alerts.map((a) => (
+            <li key={a} className="flex items-start gap-2 text-warn">
+              <IconAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span className="min-w-0">{a}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-hint">
+        频率括号里是相对基础频率的百分比,睿频时超过 100%。处理器温度要装驱动才能读,炉大师不读;满载频率没掉下来就说明没有过热降频。
+      </p>
+    </section>
+  );
+}
 
 interface Props {
   record: BenchRecord;
@@ -124,6 +166,8 @@ export default function ResultPage({ record, saveError, back }: Props) {
       <p className="text-xs text-hint">
         每项是 3 轮的中位数。各项单位不同,不折算、不相加;和别的电脑比,就拿同一项的数值直接比。
       </p>
+
+      {record.sensors && <SensorBlock s={record.sensors} />}
 
       {/* 配置摘要 */}
       <section className="rounded-md border border-ash-800 px-4 py-3">

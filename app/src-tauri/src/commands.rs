@@ -4,6 +4,7 @@
 //! 历史记录多了会卡界面。
 
 use crate::history;
+use bench::monitor::Monitor;
 use bench::{BenchOptions, BenchRecord, CancelToken, MachineSummary};
 use hwinfo::HardwareInfo;
 use serde::Serialize;
@@ -140,9 +141,20 @@ fn run_benchmark(app: &AppHandle, options: &BenchOptions, cancel: &CancelToken) 
     let info = hwinfo::collect();
     let warnings = bench::precheck::run();
 
+    // 每秒一次频率和温度,走 `bench://sensors` 事件
+    let emitter = app.clone();
+    let monitor = Monitor::start(
+        options,
+        info.cpu.as_ref().and_then(|c| c.base_mhz),
+        move |s| {
+            let _ = emitter.emit("bench://sensors", s);
+        },
+    );
     let result = bench::run(options, cancel, &mut |p| {
+        monitor.track(&p);
         let _ = app.emit("bench://progress", &p);
     });
+    let sensors = monitor.finish();
     let categories = match result {
         Ok(c) => c,
         Err(_) => return BenchDone::Cancelled,
@@ -161,6 +173,7 @@ fn run_benchmark(app: &AppHandle, options: &BenchOptions, cancel: &CancelToken) 
         machine: summarize(&info, options, gpu_detail),
         categories,
         warnings,
+        sensors: Some(sensors),
     };
     // 存不上(磁盘满、没权限、被杀软拦)也不丢结果:照样交给界面,界面提示可以先导出
     let save_error = history::save(app, &mut record).err();

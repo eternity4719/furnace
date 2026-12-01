@@ -10,6 +10,7 @@ mod gpu;
 mod memory;
 mod os;
 mod power;
+pub(crate) mod sensors;
 mod util;
 
 use crate::{CollectError, HardwareInfo};

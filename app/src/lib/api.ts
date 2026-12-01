@@ -59,6 +59,8 @@ export interface Gpu {
   vram_bytes: number | null;
   driver_version: string | null;
   driver_date: string | null;
+  /** 采集时的核心温度(°C);核显、老驱动读不到 */
+  temperature_c: number | null;
 }
 
 export interface Disk {
@@ -72,6 +74,8 @@ export interface Disk {
   health: string | null;
   /** 如 ["C:", "D:"] */
   letters: string[];
+  /** 采集时的温度(°C);有的 U 盘、移动硬盘读不到 */
+  temperature_c: number | null;
 }
 
 export interface Display {
@@ -187,6 +191,8 @@ export interface CategoryResult {
 export interface Progress {
   category: Category;
   stage: string;
+  /** 正在测的子项标识(如 cpu.int.multi);准备阶段为 null */
+  subtest: string | null;
   /** 整体进度 0~1 */
   fraction: number;
   /** 刚跑完的子项 */
@@ -212,6 +218,36 @@ export interface BenchRecord {
   /** 各项实测值。不折算分数、不汇总总分:单位各不相同,加在一起没有意义 */
   categories: CategoryResult[];
   warnings: string[];
+  /** 跑分期间的频率和温度;0.1.1 及以前的记录没有 */
+  sensors?: SensorReport | null;
+}
+
+/** 跑分期间每秒一次的读数(bench://sensors);读不到的是 null */
+export interface SensorSample {
+  /** 处理器实际频率,相对基础频率的百分比,睿频时超过 100 */
+  cpu_percent: number | null;
+  /** 处理器实际频率 MHz;不知道基础频率时为 null */
+  cpu_mhz: number | null;
+  /** 最热那块显卡的温度 */
+  gpu_c: number | null;
+  /** 测试盘的温度 */
+  disk_c: number | null;
+  /** 多核满载时频率掉得明显(降频);偏热的判断都由后端做,前端不另定阈值 */
+  cpu_low: boolean;
+  gpu_hot: boolean;
+  disk_hot: boolean;
+}
+
+/** 跑分期间频率和温度的汇总;各值只统计对应那一项跑的时候 */
+export interface SensorReport {
+  base_mhz: number | null;
+  /** 处理器多核测试期间实际频率的平均和最低(相对基础频率的百分比) */
+  cpu_avg_percent: number | null;
+  cpu_min_percent: number | null;
+  gpu_max_c: number | null;
+  disk_max_c: number | null;
+  /** 降频、过热的提示 */
+  alerts: string[];
 }
 
 export type BenchDone =
@@ -285,4 +321,8 @@ export function onBenchProgress(cb: (p: Progress) => void): Promise<UnlistenFn> 
 
 export function onBenchDone(cb: (d: BenchDone) => void): Promise<UnlistenFn> {
   return listen<BenchDone>("bench://done", (e) => cb(e.payload));
+}
+
+export function onBenchSensors(cb: (s: SensorSample) => void): Promise<UnlistenFn> {
+  return listen<SensorSample>("bench://sensors", (e) => cb(e.payload));
 }

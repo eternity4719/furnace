@@ -54,6 +54,8 @@ pub struct Reporter<'a> {
     done_subs: usize,
     /// 上一次报出去的整体进度;进度条只进不退
     last: f64,
+    /// 正在测的子项,随进度报出去
+    current: Option<&'static str>,
     callback: &'a mut dyn FnMut(Progress),
 }
 
@@ -66,6 +68,7 @@ impl<'a> Reporter<'a> {
             total_subs: 1,
             done_subs: 0,
             last: 0.0,
+            current: None,
             callback,
         }
     }
@@ -80,6 +83,7 @@ impl<'a> Reporter<'a> {
         self.done_subs += 1;
         let fraction = self.done_subs as f64 / self.total_subs as f64;
         self.report(format!("{} 完成", sub.name), fraction, Some(sub.clone()));
+        self.current = None;
     }
 
     fn report(&mut self, stage: String, fraction: f64, finished: Option<SubResult>) {
@@ -87,6 +91,7 @@ impl<'a> Reporter<'a> {
         (self.callback)(Progress {
             category: self.category,
             stage,
+            subtest: self.current.map(String::from),
             fraction: self.last,
             finished,
         });
@@ -107,6 +112,7 @@ pub fn measure(
 ) -> Result<SubResult, Abort> {
     let phases = (timing.rounds + 1) as f64;
     cancel.check()?;
+    rep.current = Some(spec.id);
     rep.stage(format!("{} · 预热", spec.name), 0.0);
     run_for(timing.warmup)?;
     cancel.check()?;
@@ -258,6 +264,7 @@ pub fn run(
             total_subs,
             done_subs,
             last: done_subs as f64 / total_subs as f64,
+            current: None,
             callback: on_progress,
         };
         let result = match category {
@@ -362,6 +369,7 @@ mod tests {
             total_subs: 8,
             done_subs: 0,
             last: 0.0,
+            current: None,
             callback: &mut sink,
         };
         let cancel = CancelToken::new();
@@ -374,6 +382,7 @@ mod tests {
             total_subs: 8,
             done_subs: 4,
             last: 0.5,
+            current: None,
             callback: &mut sink,
         };
         rep.stage("开始", 0.0);

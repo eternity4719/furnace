@@ -123,6 +123,9 @@ pub struct Gpu {
     pub driver_version: Option<String>,
     /// `YYYY-MM-DD`
     pub driver_date: Option<String>,
+    /// 采集时的核心温度(°C);核显、老驱动读不到
+    #[serde(default)]
+    pub temperature_c: Option<f32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -138,6 +141,9 @@ pub struct Disk {
     /// 这块盘上的盘符,如 `["C:", "D:"]`
     #[serde(default)]
     pub letters: Vec<String>,
+    /// 采集时的温度(°C);有的 U 盘、移动硬盘读不到
+    #[serde(default)]
+    pub temperature_c: Option<f32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

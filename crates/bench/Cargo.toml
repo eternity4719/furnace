@@ -8,6 +8,8 @@ repository.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+# 跑分期间读频率和温度(monitor.rs)
+hwinfo = { path = "../hwinfo" }
 # 显卡跑分;只开 DX12 后端和 WGSL,不带 Vulkan/GL/Metal,省体积
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "dx12", "wgsl"] }
 # wgpu 的接口是 async 的,跑分在普通线程里用它阻塞等结果

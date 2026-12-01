@@ -124,11 +124,12 @@ pub fn to_text(info: &HardwareInfo) -> String {
     for g in &info.gpus {
         let _ = writeln!(
             o,
-            "  {}:显存 {} · 驱动 {} · 驱动日期 {}",
+            "  {}:显存 {} · 驱动 {} · 驱动日期 {}{}",
             or_unknown(g.name.clone()),
             or_unknown(g.vram_bytes.map(format_vram)),
             or_unknown(g.driver_version.clone()),
             or_unknown(g.driver_date.clone()),
+            temp_suffix(g.temperature_c),
         );
     }
 
@@ -144,12 +145,13 @@ pub fn to_text(info: &HardwareInfo) -> String {
         };
         let _ = writeln!(
             o,
-            "  {}{letters}:{} · {} · {} · {}",
+            "  {}{letters}:{} · {} · {} · {}{}",
             or_unknown(d.model.clone()),
             or_unknown(d.size_bytes.map(format_decimal)),
             or_unknown(d.media.clone()),
             or_unknown(d.bus.clone()),
             or_unknown(d.health.clone()),
+            temp_suffix(d.temperature_c),
         );
     }
 
@@ -233,6 +235,11 @@ pub fn to_text(info: &HardwareInfo) -> String {
     }
     let _ = writeln!(o, "\n由 炉大师 生成 · {}", info.collected_at);
     o
+}
+
+/// 读到温度才在行尾带上 ` · 当前 45 °C`,读不到不写(核显、U 盘本来就没有,写"未知"是噪音)
+fn temp_suffix(c: Option<f32>) -> String {
+    c.map(|c| format!(" · 当前 {c:.0} °C")).unwrap_or_default()
 }
 
 fn mhz(v: u32) -> String {

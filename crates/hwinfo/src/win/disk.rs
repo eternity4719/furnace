@@ -1,5 +1,5 @@
 //! 硬盘:`ROOT\Microsoft\Windows\Storage` 的 `MSFT_PhysicalDisk`,再用 `MSFT_Partition`
-//! 查出每块盘上有哪些盘符。不取序列号。
+//! 查出每块盘上有哪些盘符,温度走存储 IOCTL(见 sensors.rs)。不取序列号。
 
 use super::{SectionResult, util};
 use crate::{Disk, parse};
@@ -55,6 +55,7 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 bus: parse::disk_bus(r.bus_type).map(Into::into),
                 health: parse::disk_health(r.health_status).map(Into::into),
                 letters,
+                temperature_c: number.and_then(super::sensors::disk_temperature),
             };
             (number, disk)
         })

@@ -90,6 +90,12 @@ export function fmtResolution(w: number | null, h: number | null): string | null
   return w != null && h != null ? `${w}×${h}` : null;
 }
 
+/** 温度取整:`45 °C` */
+export function fmtTemp(v: number): string {
+  if (bad(v)) return UNKNOWN;
+  return `${Math.round(v)} °C`;
+}
+
 export function fmtInch(v: number): string {
   if (bad(v)) return UNKNOWN;
   return `${v.toFixed(1)} 英寸`;

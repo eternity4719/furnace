@@ -9,6 +9,7 @@ import {
   fmtLink,
   fmtMhz,
   fmtResolution,
+  fmtTemp,
   fmtVram,
   orUnknown,
 } from "./format";
@@ -125,7 +126,12 @@ export function buildOverview(info: HardwareInfo): OverviewRow[] {
 
   listRows("gpu", "显卡", info.gpus, (g) => ({
     main: orUnknown(g.name),
-    params: [g.vram_bytes != null ? fmtVram(g.vram_bytes) : `显存${UNKNOWN}`, `驱动 ${orUnknown(g.driver_version)}`],
+    // 温度读到才显示:核显本来就没有,写"未知"是噪音
+    params: [
+      g.vram_bytes != null ? fmtVram(g.vram_bytes) : `显存${UNKNOWN}`,
+      `驱动 ${orUnknown(g.driver_version)}`,
+      ...(g.temperature_c != null ? [fmtTemp(g.temperature_c)] : []),
+    ],
     driverVendor: driverVendor(g),
   }));
 
@@ -135,6 +141,7 @@ export function buildOverview(info: HardwareInfo): OverviewRow[] {
       d.size_bytes != null ? fmtDecimal(d.size_bytes) : `容量${UNKNOWN}`,
       orUnknown(join([d.bus, d.media])),
       orUnknown(d.health),
+      ...(d.temperature_c != null ? [fmtTemp(d.temperature_c)] : []),
     ],
   }));
 

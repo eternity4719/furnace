@@ -20,6 +20,13 @@ windows = { version = "0.62", features = [
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Time",
+    # 传感器:显卡温度(D3DKMT)、硬盘温度(存储 IOCTL)、处理器实际频率(性能计数器)
+    "Wdk_Graphics_Direct3D",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Performance",
 ] }
 
 [dev-dependencies]

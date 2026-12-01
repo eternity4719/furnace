@@ -9,6 +9,7 @@ pub mod disk;
 pub mod gpu;
 pub mod memory;
 mod model;
+pub mod monitor;
 pub mod precheck;
 mod runner;
 

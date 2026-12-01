@@ -5,6 +5,7 @@
 
 mod model;
 pub mod parse;
+pub mod sensors;
 mod text;
 #[cfg(windows)]
 mod win;

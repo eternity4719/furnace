@@ -150,6 +150,8 @@ pub struct Progress {
     pub category: Category,
     /// 当前在做什么,如 `整数运算(多核)· 第 2 轮`
     pub stage: String,
+    /// 正在测的子项标识(如 `cpu.int.multi`);准备阶段没有
+    pub subtest: Option<String>,
     /// 整体进度 0~1
     pub fraction: f64,
     /// 刚跑完的子项(没有就是 None)
@@ -172,6 +174,9 @@ pub struct BenchRecord {
     pub categories: Vec<CategoryResult>,
     /// 跑分前检测出的提示
     pub warnings: Vec<String>,
+    /// 跑分期间的频率和温度;0.1.1 及以前的记录没有
+    #[serde(default)]
+    pub sensors: Option<crate::monitor::SensorReport>,
 }
 
 /// 配置摘要,分享图和历史记录里用
