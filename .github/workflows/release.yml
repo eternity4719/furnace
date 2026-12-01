@@ -51,12 +51,8 @@ jobs:
           ver=$(jq -r .version app/src-tauri/tauri.conf.json)
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          # Release 页的说明:CHANGELOG.md 里 `## 版本号 (日期)` 到下一个 `## ` 之间(CI 已查过有这一节)
-          notes=$(awk -v v="$ver" '$1 == "##" { if (found) exit; found = ($2 == v); next } found' CHANGELOG.md)
-          if [ -z "$(tr -d '[:space:]' <<< "$notes")" ]; then
-            echo "::error::CHANGELOG.md 里 ## $ver 这一节是空的"
-            exit 1
-          fi
+          # Release 页的说明:CHANGELOG.md 里这一版那一节(和 CI 检查用同一个脚本取)
+          notes=$(bash .github/scripts/changelog-section.sh "$ver")
           { echo "notes<<NOTES_EOF"; echo "$notes"; echo "NOTES_EOF"; } >> "$GITHUB_OUTPUT"
           # 只有明确"没找到"才算没发过;网络、限流、鉴权出错一律停下,免得把已发的版本重新打包覆盖
           if out=$(gh release view "v$ver" --repo "$GITHUB_REPOSITORY" 2>&1); then
