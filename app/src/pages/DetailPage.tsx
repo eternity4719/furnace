@@ -26,7 +26,7 @@ interface Props {
 /** 配置详情:所有分类从上往下排在一页里,左边分类点了跳过去,滚动时跟着高亮 */
 export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
   const toast = useToast();
-  // 序列号点了才读;"隐藏"只是收起来,再点显示不用重读
+  // 序列号点了才读;"隐藏"只是收起来,再点显示不用重读(上次有读失败的项就重读,比如刚开机 WMI 超时)
   const [serials, setSerials] = useState<Serials | null>(null);
   const [showSerials, setShowSerials] = useState(false);
   const [loadingSerials, setLoadingSerials] = useState(false);
@@ -36,7 +36,7 @@ export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
   );
 
   async function revealSerials() {
-    if (serials) {
+    if (serials && serials.errors.length === 0) {
       setShowSerials(true);
       return;
     }
