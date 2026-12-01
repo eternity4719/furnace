@@ -5,7 +5,8 @@ import { copyText } from "../lib/clipboard";
 import { errText } from "../lib/format";
 import {
   buildSections,
-  rowCopyText,
+  groupCopyText,
+  sectionCopyText,
   serialSection,
   type Row,
   type Section,
@@ -158,7 +159,7 @@ export default function DetailPage({ info, infoError, onRetryInfo }: Props) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="mb-3 flex items-center gap-3">
           <h2 className="text-[18px] font-semibold">配置详情</h2>
-          <span className="text-[13px] text-ash-400">每行右边可以单独复制</span>
+          <span className="text-[13px] text-ash-400">每个分类、每块硬盘和内存条都能单独复制</span>
           <span className="ml-auto" />
           <CopyAllButton info={info} />
         </div>
@@ -194,12 +195,17 @@ function SectionBlock({
   /** 标题下、条目上的说明 */
   note?: ReactNode;
 }) {
+  // 一节里有好几块(多块硬盘、多条内存)时,每块再单独给一个复制按钮
+  const perGroup = s.groups.length > 1;
   return (
     <section ref={refCb} className="mb-5">
       <h3 className="mb-2 flex items-center gap-2 text-[16px] font-semibold">
         <span className="h-4 w-[3px] rounded bg-ember" />
         {s.title}
-        {action && <span className="ml-auto">{action}</span>}
+        <span className="ml-auto flex items-center gap-3">
+          {action}
+          {s.groups.length > 0 && <CopyBlockButton text={sectionCopyText(s)} label={s.title} />}
+        </span>
       </h3>
       {note}
       {s.errors.length > 0 && (
@@ -223,11 +229,10 @@ function SectionBlock({
               {g.badge && (
                 <span className="num shrink-0 rounded border border-ember/50 px-1.5 text-xs text-ember">{g.badge}</span>
               )}
-              {g.driverVendor && (
-                <span className="ml-auto">
-                  <DriverButton vendor={g.driverVendor} />
-                </span>
-              )}
+              <span className="ml-auto flex items-center gap-2">
+                {g.driverVendor && <DriverButton vendor={g.driverVendor} />}
+                {perGroup && <CopyBlockButton text={groupCopyText(s, g)} label={g.title} />}
+              </span>
             </div>
           )}
           <div className="overflow-hidden rounded border border-ash-800 bg-ash-900">
@@ -247,12 +252,12 @@ function countOf(key: SectionKey, groups: number): number | null {
   return key === "memory" ? groups - 1 : groups;
 }
 
-function InfoRow({ row, first }: { row: Row; first: boolean }) {
+/** 复制一块或一节的小按钮 */
+function CopyBlockButton({ text, label }: { text: string; label: string }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
-  const lines = row.value.split("\n");
   async function copy() {
-    if (!(await copyText(rowCopyText(row)))) {
+    if (!(await copyText(text))) {
       toast({ text: "复制失败,剪贴板不可用", tone: "error" });
       return;
     }
@@ -260,8 +265,24 @@ function InfoRow({ row, first }: { row: Row; first: boolean }) {
     window.setTimeout(() => setCopied(false), 1200);
   }
   return (
+    <button
+      onClick={copy}
+      aria-label={`复制${label}`}
+      className={`flex shrink-0 items-center gap-1 rounded border px-1.5 py-px text-xs font-normal transition-colors ${
+        copied ? "border-rise/50 text-rise" : "border-ash-700 text-ash-400 hover:border-ember hover:text-ember"
+      }`}
+    >
+      {copied ? <IconCheck className="h-3.5 w-3.5" /> : <IconCopy className="h-3.5 w-3.5" />}
+      {copied ? "已复制" : "复制"}
+    </button>
+  );
+}
+
+function InfoRow({ row, first }: { row: Row; first: boolean }) {
+  const lines = row.value.split("\n");
+  return (
     <div
-      className={`grid grid-cols-[112px_minmax(0,1fr)_auto] items-start gap-3 px-3 py-[7px] transition-colors hover:bg-ash-850 ${
+      className={`grid grid-cols-[112px_minmax(0,1fr)] items-start gap-3 px-3 py-[7px] transition-colors hover:bg-ash-850 ${
         first ? "" : "border-t border-ash-800/70"
       }`}
     >
@@ -271,16 +292,6 @@ function InfoRow({ row, first }: { row: Row; first: boolean }) {
           <div key={i}>{l}</div>
         ))}
       </div>
-      <button
-        onClick={copy}
-        aria-label={`复制${row.label}`}
-        className={`flex items-center gap-1 rounded border px-1.5 py-px text-xs transition-colors ${
-          copied ? "border-rise/50 text-rise" : "border-ash-700 text-ash-400 hover:border-ember hover:text-ember"
-        }`}
-      >
-        {copied ? <IconCheck className="h-3.5 w-3.5" /> : <IconCopy className="h-3.5 w-3.5" />}
-        {copied ? "已复制" : "复制"}
-      </button>
     </div>
   );
 }

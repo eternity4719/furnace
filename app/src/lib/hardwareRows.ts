@@ -87,8 +87,25 @@ function healthRows(h: DiskHealth | null): Row[] {
   ];
 }
 
-export function rowCopyText(r: Row): string {
+function rowCopyText(r: Row): string {
   return `${r.label}:${r.value.split("\n").join(",")}`;
+}
+
+/** 复制一块(一块硬盘、一条内存):`【硬盘】Samsung SSD 990 PRO 2TB` 下面逐行"名称:值" */
+export function groupCopyText(s: Section, g: Group): string {
+  const head = g.title ? `【${s.title}】${g.title}` : `【${s.title}】`;
+  return [head, ...g.rows.map(rowCopyText)].join("\n");
+}
+
+/** 复制一整节:有组名的组先写组名,下面的行缩进两格 */
+export function sectionCopyText(s: Section): string {
+  const lines = [`【${s.title}】`];
+  for (const g of s.groups) {
+    if (g.title) lines.push(g.title);
+    const indent = g.title ? "  " : "";
+    lines.push(...g.rows.map((r) => indent + rowCopyText(r)));
+  }
+  return lines.join("\n");
 }
 
 export function buildSections(info: HardwareInfo): Section[] {
