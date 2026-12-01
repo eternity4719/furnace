@@ -210,10 +210,12 @@ export function buildSections(info: HardwareInfo): Section[] {
       empty: info.disks.length === 0 ? "没有读到硬盘" : undefined,
       groups: info.disks.map((d) => {
         const used = diskUsage(d.partitions);
-        // 每个分区一行:C:  已用 296 GB / 540 GB(55%)
-        const parts = d.partitions.map((p) => {
+        // 每个盘符一行:C:  已用 296 GB / 540 GB(55%);读不到空间的(BitLocker 锁着等)只写盘符
+        const parts = d.letters.map((letter) => {
+          const p = d.partitions.find((x) => x.letter === letter);
+          if (!p) return letter;
           const u = p.total_bytes - p.free_bytes;
-          return `${p.letter}  已用 ${fmtDecimal(u)} / ${fmtDecimal(p.total_bytes)}(${fmtPercent(u, p.total_bytes)})`;
+          return `${letter}  已用 ${fmtDecimal(u)} / ${fmtDecimal(p.total_bytes)}(${fmtPercent(u, p.total_bytes)})`;
         });
         return {
           title: orUnknown(d.model),
@@ -230,8 +232,7 @@ export function buildSections(info: HardwareInfo): Section[] {
               "已用空间",
               used ? `${fmtDecimal(used[0])} / ${fmtDecimal(used[1])}(${fmtPercent(used[0], used[1])})` : null,
             ),
-            // 有空间数据就按分区逐行写,读不到空间的老盘符照旧只列盘符
-            row("分区", parts.length > 0 ? parts.join("\n") : d.letters.length > 0 ? d.letters.join(" ") : null),
+            row("分区", parts.length > 0 ? parts.join("\n") : null),
           ],
         };
       }),
