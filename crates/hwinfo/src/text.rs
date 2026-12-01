@@ -262,7 +262,7 @@ fn health_text(h: &DiskHealth) -> String {
         format!(
             "通电 {} 小时(约 {} 天)",
             h.power_on_hours,
-            (h.power_on_hours + 12) / 24
+            h.power_on_hours.saturating_add(12) / 24
         ),
         format!("通电 {} 次", h.power_cycles),
         format!("累计写入 {}", format_decimal(h.written_bytes)),

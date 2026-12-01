@@ -69,23 +69,23 @@ pub fn nvme_health(log: &[u8]) -> Option<DiskHealth> {
     if !(273..=373).contains(&kelvin) {
         return None;
     }
-    // 计数都是 16 字节小端整数,实际不会超过 u64
-    let count = |at: usize| -> u64 {
+    // 计数都是 16 字节小端整数,正常远不到 u64;超了说明数据读坏了,整份不要
+    let count = |at: usize| -> Option<u64> {
         let mut b = [0u8; 16];
         b.copy_from_slice(&log[at..at + 16]);
-        u64::try_from(u128::from_le_bytes(b)).unwrap_or(u64::MAX)
+        u64::try_from(u128::from_le_bytes(b)).ok()
     };
     // 读写量的单位是"1000 个 512 字节"
     const UNIT: u64 = 512_000;
     Some(DiskHealth {
         critical_warning: log[0],
         life_left_percent: 100u8.saturating_sub(log[5]),
-        read_bytes: count(32).saturating_mul(UNIT),
-        written_bytes: count(48).saturating_mul(UNIT),
-        power_cycles: count(112),
-        power_on_hours: count(128),
-        unsafe_shutdowns: count(144),
-        media_errors: count(160),
+        read_bytes: count(32)?.saturating_mul(UNIT),
+        written_bytes: count(48)?.saturating_mul(UNIT),
+        power_cycles: count(112)?,
+        power_on_hours: count(128)?,
+        unsafe_shutdowns: count(144)?,
+        media_errors: count(160)?,
     })
 }
 
@@ -967,6 +967,11 @@ mod tests {
         // 寿命用超 100% 的老盘,剩余写 0 不写负数
         log[5] = 120;
         assert_eq!(nvme_health(&log).unwrap().life_left_percent, 0);
+        // 计数高 8 字节不是 0:数据读坏了
+        log[5] = 3;
+        log[136] = 1;
+        assert_eq!(nvme_health(&log), None);
+        log[136] = 0;
         // 温度不像话:数据不对
         log[1..3].copy_from_slice(&0u16.to_le_bytes());
         assert_eq!(nvme_health(&log), None);
