@@ -3,6 +3,7 @@
 
 mod board;
 mod cpu;
+mod device;
 mod devices;
 mod disk;
 mod display;

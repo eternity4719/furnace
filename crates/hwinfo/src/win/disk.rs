@@ -1,7 +1,8 @@
 //! 硬盘:`ROOT\Microsoft\Windows\Storage` 的 `MSFT_PhysicalDisk`,再用 `MSFT_Partition`
 //! 查出每块盘上有哪些盘符和各分区用了多少,温度走存储 IOCTL(见 sensors.rs)。序列号不在这里读(见 serial.rs)。
 
-use super::{SectionResult, util};
+use super::device::Device;
+use super::{SectionResult, nvme, sensors, util};
 use crate::{Disk, PartitionSpace, parse};
 use serde::Deserialize;
 use std::path::Path;
@@ -49,6 +50,8 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 .map(|c| format!("{}:", c.to_ascii_uppercase()))
                 .collect();
             letters.sort();
+            // 温度和健康日志都要问盘,只开一次
+            let device = number.and_then(Device::physical_drive);
             let partitions = letters
                 .iter()
                 .filter_map(|l| {
@@ -67,9 +70,9 @@ pub fn collect() -> SectionResult<Vec<Disk>> {
                 bus: parse::disk_bus(r.bus_type).map(Into::into),
                 health: parse::disk_health(r.health_status).map(Into::into),
                 letters,
-                temperature_c: number.and_then(super::sensors::disk_temperature),
+                temperature_c: device.as_ref().and_then(sensors::temperature_of),
                 partitions,
-                health_detail: number.and_then(super::nvme::health),
+                health_detail: device.as_ref().and_then(nvme::health),
             };
             (number, disk)
         })

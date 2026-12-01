@@ -5,6 +5,7 @@
 //! - 处理器实际频率:性能计数器 `Processor Information(_Total)\% Processor Performance`,
 //!   相对基础频率的百分比,睿频时超过 100
 
+use super::device::Device;
 use crate::sensors::GpuTemp;
 use std::mem::size_of;
 use windows::Wdk::Graphics::Direct3D::{
@@ -12,11 +13,7 @@ use windows::Wdk::Graphics::Direct3D::{
     D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter, D3DKMTOpenAdapterFromLuid, D3DKMTQueryAdapterInfo,
     KMTQAITYPE_ADAPTERPERFDATA,
 };
-use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID};
-use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-};
-use windows::Win32::System::IO::DeviceIoControl;
+use windows::Win32::Foundation::LUID;
 use windows::Win32::System::Ioctl::{
     IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery,
     STORAGE_DEVICE_NUMBER, STORAGE_PROPERTY_QUERY, STORAGE_TEMPERATURE_DATA_DESCRIPTOR,
@@ -26,7 +23,7 @@ use windows::Win32::System::Performance::{
     PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW,
     PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterValue, PdhOpenQueryW,
 };
-use windows::core::{HSTRING, w};
+use windows::core::w;
 
 /// 一块显卡的核心温度(°C);读不到或驱动报 0 返回 None
 pub fn gpu_temperature(luid: LUID) -> Option<f32> {
@@ -72,25 +69,13 @@ pub fn gpu_temperatures() -> Vec<GpuTemp> {
     out
 }
 
-/// 打开设备只为查属性,不要读写权限(普通用户也能开)
-pub(super) fn open_device(path: &str) -> Option<HANDLE> {
-    unsafe {
-        CreateFileW(
-            &HSTRING::from(path),
-            0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            FILE_FLAGS_AND_ATTRIBUTES(0),
-            None,
-        )
-    }
-    .ok()
-}
-
 /// 第 `number` 块物理硬盘的温度(°C),和 `MSFT_PhysicalDisk.DeviceId` 是同一个编号
 pub fn disk_temperature(number: u32) -> Option<f32> {
-    let handle = open_device(&format!(r"\\.\PhysicalDrive{number}"))?;
+    temperature_of(&Device::physical_drive(number)?)
+}
+
+/// 已打开的硬盘的温度
+pub fn temperature_of(dev: &Device) -> Option<f32> {
     let query = STORAGE_PROPERTY_QUERY {
         PropertyId: StorageDeviceTemperatureProperty,
         QueryType: PropertyStandardQuery,
@@ -98,23 +83,17 @@ pub fn disk_temperature(number: u32) -> Option<f32> {
     };
     // 按 8 字节对齐收,描述符后面跟着若干个温度传感器
     let mut buf = [0u64; 64];
-    let mut returned = 0u32;
-    let ok = unsafe {
-        DeviceIoControl(
-            handle,
+    let returned = unsafe {
+        dev.ioctl(
             IOCTL_STORAGE_QUERY_PROPERTY,
-            Some((&raw const query).cast()),
-            size_of::<STORAGE_PROPERTY_QUERY>() as u32,
-            Some(buf.as_mut_ptr().cast()),
-            size_of_val(&buf) as u32,
-            Some(&mut returned),
-            None,
+            Some((
+                (&raw const query).cast(),
+                size_of::<STORAGE_PROPERTY_QUERY>() as u32,
+            )),
+            (buf.as_mut_ptr().cast(), size_of_val(&buf) as u32),
         )
-    };
-    unsafe {
-        let _ = CloseHandle(handle);
-    }
-    if ok.is_err() || (returned as usize) < size_of::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>() {
+    }?;
+    if (returned as usize) < size_of::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>() {
         return None;
     }
     let desc = unsafe { &*buf.as_ptr().cast::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>() };
@@ -128,25 +107,19 @@ pub fn disk_temperature(number: u32) -> Option<f32> {
 
 /// 盘符(如 `C`)所在的物理硬盘编号
 pub fn disk_number_of(letter: char) -> Option<u32> {
-    let handle = open_device(&format!(r"\\.\{}:", letter.to_ascii_uppercase()))?;
+    let dev = Device::open(&format!(r"\\.\{}:", letter.to_ascii_uppercase()))?;
     let mut number = STORAGE_DEVICE_NUMBER::default();
-    let mut returned = 0u32;
-    let ok = unsafe {
-        DeviceIoControl(
-            handle,
+    unsafe {
+        dev.ioctl(
             IOCTL_STORAGE_GET_DEVICE_NUMBER,
             None,
-            0,
-            Some((&raw mut number).cast()),
-            size_of::<STORAGE_DEVICE_NUMBER>() as u32,
-            Some(&mut returned),
-            None,
+            (
+                (&raw mut number).cast(),
+                size_of::<STORAGE_DEVICE_NUMBER>() as u32,
+            ),
         )
-    };
-    unsafe {
-        let _ = CloseHandle(handle);
-    }
-    ok.ok().map(|_| number.DeviceNumber)
+    }?;
+    Some(number.DeviceNumber)
 }
 
 /// 处理器实际频率(相对基础频率的百分比)。性能计数器是两次采样的差值,

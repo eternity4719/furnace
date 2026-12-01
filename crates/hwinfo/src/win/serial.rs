@@ -2,6 +2,7 @@
 //! 硬盘(NVMe 发 Identify 命令读,其余 `MSFT_PhysicalDisk`)、内存 `Win32_PhysicalMemory`、显示器 EDID。
 //! 只在详情页点"显示序列号"时读,不进 `HardwareInfo`(见 `crate::Serials`)。
 
+use super::device::Device;
 use super::{SectionResult, memory, nvme, spawn, take, util};
 use crate::{CollectError, NamedSerial, Serials, parse};
 use serde::Deserialize;
@@ -87,7 +88,11 @@ fn disks() -> SectionResult<Vec<NamedSerial>> {
             let wmi = parse::serial_opt(r.serial_number).filter(|s| !parse::is_eui64(s));
             let item = NamedSerial {
                 name: parse::clean_opt(r.friendly_name).or_else(|| parse::clean_opt(r.model)),
-                serial: number.and_then(nvme::serial).or(wmi),
+                serial: number
+                    .and_then(Device::physical_drive)
+                    .as_ref()
+                    .and_then(nvme::serial)
+                    .or(wmi),
             };
             (number.unwrap_or(u32::MAX), item)
         })

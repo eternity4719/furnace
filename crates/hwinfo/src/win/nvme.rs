@@ -3,16 +3,14 @@
 //! - Identify Controller:序列号(WMI 给 NVMe 盘的是 EUI-64,不是标签上那串)
 //! - 健康日志(SMART / Health Information,日志页 02h):通电时间、写入量、剩余寿命
 
-use super::sensors;
+use super::device::Device;
 use crate::{DiskHealth, parse};
 use std::mem::size_of;
-use windows::Win32::Foundation::CloseHandle;
-use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::{
     IOCTL_STORAGE_QUERY_PROPERTY, NVMeDataTypeIdentify, NVMeDataTypeLogPage, PropertyStandardQuery,
-    ProtocolTypeNvme, STORAGE_PROPERTY_ID, STORAGE_PROTOCOL_NVME_DATA_TYPE,
-    STORAGE_PROTOCOL_SPECIFIC_DATA, STORAGE_QUERY_TYPE, StorageAdapterProtocolSpecificProperty,
-    StorageDeviceProtocolSpecificProperty,
+    ProtocolTypeNvme, STORAGE_PROPERTY_ID, STORAGE_PROTOCOL_DATA_DESCRIPTOR,
+    STORAGE_PROTOCOL_NVME_DATA_TYPE, STORAGE_PROTOCOL_SPECIFIC_DATA, STORAGE_QUERY_TYPE,
+    StorageAdapterProtocolSpecificProperty, StorageDeviceProtocolSpecificProperty,
 };
 
 /// 查询/返回共用的缓冲区:前 8 字节是 STORAGE_PROPERTY_QUERY 的头(返回时是
@@ -27,13 +25,12 @@ struct ProtocolBuffer {
 
 /// 发一次协议专用查询,返回 `len` 字节数据;不是 NVMe 盘、驱动不支持都返回 None
 fn query(
-    number: u32,
+    dev: &Device,
     property: STORAGE_PROPERTY_ID,
     data_type: STORAGE_PROTOCOL_NVME_DATA_TYPE,
     request: u32,
     len: usize,
 ) -> Option<Vec<u8>> {
-    let handle = sensors::open_device(&format!(r"\\.\PhysicalDrive{number}"))?;
     let header = size_of::<ProtocolBuffer>() - 4096;
     let mut buf = Box::new(ProtocolBuffer {
         property_id: property,
@@ -50,36 +47,29 @@ fn query(
     });
     let size = (header + len) as u32;
     let ptr: *mut ProtocolBuffer = &mut *buf;
-    let mut returned = 0u32;
-    let ok = unsafe {
-        DeviceIoControl(
-            handle,
+    let returned = unsafe {
+        dev.ioctl(
             IOCTL_STORAGE_QUERY_PROPERTY,
-            Some(ptr.cast()),
-            size,
-            Some(ptr.cast()),
-            size,
-            Some(&mut returned),
-            None,
+            Some((ptr.cast_const().cast(), size)),
+            (ptr.cast(), size),
         )
-    };
-    unsafe {
-        let _ = CloseHandle(handle);
-    }
-    // 返回的数据从协议参数开头往后 ProtocolDataOffset 字节处开始,正常就是 data
-    let in_place =
-        buf.spec.ProtocolDataOffset as usize == size_of::<STORAGE_PROTOCOL_SPECIFIC_DATA>();
-    if ok.is_err() || (returned as usize) < header + len || !in_place {
-        return None;
-    }
-    Some(buf.data[..len].to_vec())
+    }?;
+    // 照微软示例核对返回的描述符:头 8 字节变成了 Version/Size,都应是描述符本身的大小;
+    // 数据从协议参数开头往后 ProtocolDataOffset 字节处开始(正常就是 data),长度够
+    let descriptor = size_of::<STORAGE_PROTOCOL_DATA_DESCRIPTOR>() as i32;
+    let valid = buf.property_id.0 == descriptor
+        && buf.query_type.0 == descriptor
+        && buf.spec.ProtocolDataOffset as usize == size_of::<STORAGE_PROTOCOL_SPECIFIC_DATA>()
+        && buf.spec.ProtocolDataLength as usize >= len
+        && returned as usize >= header + len;
+    valid.then(|| buf.data[..len].to_vec())
 }
 
 /// Identify Controller(CNS = 1)第 4~23 字节的序列号。
 /// 控制器信息要按"适配器"查;按"设备"查拿回来的是命名空间信息(开头是扇区数)
-pub fn serial(number: u32) -> Option<String> {
+pub fn serial(dev: &Device) -> Option<String> {
     let data = query(
-        number,
+        dev,
         StorageAdapterProtocolSpecificProperty,
         NVMeDataTypeIdentify,
         1,
@@ -90,12 +80,12 @@ pub fn serial(number: u32) -> Option<String> {
 }
 
 /// 健康日志(日志页 02h,512 字节)。解析时拿复合温度核对一遍,数据对不上就当读不到
-pub fn health(number: u32) -> Option<DiskHealth> {
+pub fn health(dev: &Device) -> Option<DiskHealth> {
     [
         StorageDeviceProtocolSpecificProperty,
         StorageAdapterProtocolSpecificProperty,
     ]
     .into_iter()
-    .find_map(|p| query(number, p, NVMeDataTypeLogPage, 2, 512))
+    .find_map(|p| query(dev, p, NVMeDataTypeLogPage, 2, 512))
     .and_then(|log| parse::nvme_health(&log))
 }
