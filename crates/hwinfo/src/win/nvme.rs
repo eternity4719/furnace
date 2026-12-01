@@ -79,13 +79,15 @@ pub fn serial(dev: &Device) -> Option<String> {
     parse::serial(&sn)
 }
 
-/// 健康日志(日志页 02h,512 字节)。解析时拿复合温度核对一遍,数据对不上就当读不到
+/// 健康日志(日志页 02h,512 字节)。按"设备""适配器"两种查法依次试,
+/// 每种都拿复合温度核对:拿回来的不是健康日志就换下一种,都不对就当读不到
 pub fn health(dev: &Device) -> Option<DiskHealth> {
     [
         StorageDeviceProtocolSpecificProperty,
         StorageAdapterProtocolSpecificProperty,
     ]
     .into_iter()
-    .find_map(|p| query(dev, p, NVMeDataTypeLogPage, 2, 512))
-    .and_then(|log| parse::nvme_health(&log))
+    .find_map(|p| {
+        query(dev, p, NVMeDataTypeLogPage, 2, 512).and_then(|log| parse::nvme_health(&log))
+    })
 }
