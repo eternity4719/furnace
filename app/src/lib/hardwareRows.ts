@@ -338,7 +338,7 @@ export function buildSections(info: HardwareInfo): Section[] {
 /** 序列号这一节的标题;没读之前 groups 为空,详情页显示"显示序列号"按钮 */
 export const SERIAL_TITLE = "序列号";
 
-/** 序列号一节:每个设备一组,组名是设备,一行序列号(右边能单独复制,查保修时用)。
+/** 序列号一节:每个设备一块,块标题是"硬盘 · 型号"这种,一行序列号(块标题旁能单独复制,查保修时用)。
  *  整机序列号只有品牌机有,读不到就不列,免得组装机多一行"未知" */
 export function serialSection(s: Serials | null): Section {
   if (s == null) return { key: "serial", title: SERIAL_TITLE, groups: [], errors: [] };
